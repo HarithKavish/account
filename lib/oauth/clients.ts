@@ -51,6 +51,15 @@ const CLIENTS: readonly OAuthClient[] = [
     ],
     secretEnv: 'OAUTH_SECRET_DIARY',
   },
+  {
+    // The private MCP server Claude uses to talk to Jarvis (HarithKavish/jarvis,
+    // cloud/mcp). It asks who signed in and lets only its configured owner through;
+    // this entry only lets it ask. No localhost URI: it runs only on Workers.
+    id: 'jarvis-mcp',
+    name: 'Jarvis MCP',
+    redirectUris: ['https://jarvis-mcp.harithkavishtechnologies.workers.dev/callback'],
+    secretEnv: 'OAUTH_SECRET_JARVIS_MCP',
+  },
 ];
 
 export function findClient(clientId: string | null): OAuthClient | null {
