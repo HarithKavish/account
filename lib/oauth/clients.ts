@@ -51,6 +51,13 @@ const CLIENTS: readonly OAuthClient[] = [
     ],
     secretEnv: 'OAUTH_SECRET_DIARY',
   },
+  {
+    // Where a person connects platforms and gives their agents permissions.
+    id: 'nexus',
+    name: 'Nexus',
+    redirectUris: ['https://connect.harithkavish.com/signin/callback'],
+    secretEnv: 'OAUTH_SECRET_NEXUS',
+  },
 ];
 
 export function findClient(clientId: string | null): OAuthClient | null {
