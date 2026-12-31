@@ -1,6 +1,7 @@
 'use server';
 
 import { verifyAccountPassword } from '@/lib/account/identity';
+import { checkLoginRateLimit } from '@/lib/account/rate-limit';
 import { enter } from '@/lib/auth/enter';
 
 export interface LoginState {
@@ -23,6 +24,17 @@ export async function signInWithPassword(
 
   if (!userId || !password) {
     return { error: 'Enter your email or user ID, and your password.' };
+  }
+
+  // The same words whether or not the account exists.
+  const limit = await checkLoginRateLimit(userId);
+  if (!limit.allowed) {
+    return {
+      error:
+        limit.reason === 'limited'
+          ? `Too many attempts. Try again in ${Math.ceil(limit.retryAfterSeconds / 60)} min.`
+          : 'Could not sign you in right now. Please try again.',
+    };
   }
 
   const profile = await verifyAccountPassword(userId, password);

@@ -30,8 +30,8 @@ import {
 const { inviteRequests, users, userIdentities } = schema;
 
 const LINK_DAYS = 7;
-/** How often one address can be sent a fresh link by asking again. */
-const RESEND_MINUTES = 10;
+/** How often one address can be sent a fresh link by asking again: anybody can type it. */
+const RESEND_MINUTES = 24 * 60;
 /** An answer still unsent after this long was interrupted, and may be tried again. */
 const SENDING_MINUTES = 1;
 /** Enough for real interest, few enough that a flood cannot bury the owner. */
@@ -106,11 +106,8 @@ export async function requestInvite(input: {
   }
 
   try {
-    if (await isApproved(email)) {
-      return { ok: true, data: { later: () => sendLinkAgain(email, message, input.returnTo) } };
-    }
-
     const db = getDb();
+    // Before the approval is looked at, so a full list refuses everybody alike.
     if ((await db.$count(inviteRequests, eq(inviteRequests.status, 'pending'))) >= MAX_WAITING) {
       return {
         ok: false,
@@ -119,6 +116,12 @@ export async function requestInvite(input: {
           message: 'There are too many requests waiting right now. Please try again in a few days.',
         },
       };
+    }
+
+    if (await isApproved(email)) {
+      // Takes the place of the insert below, so both answers take as long.
+      await db.execute(sql`select 1`);
+      return { ok: true, data: { later: () => sendLinkAgain(email, message, input.returnTo) } };
     }
 
     // A second request changes nothing: anybody can type an address, so only the
@@ -160,10 +163,7 @@ async function sendLinkAgain(email: string, message: string, returnTo: string): 
         set: { ...accepted, ...link.columns },
         setWhere: or(
           eq(inviteRequests.status, 'pending'),
-          and(
-            eq(inviteRequests.status, 'accepted'),
-            lt(inviteRequests.decidedAt, minutesAgo(RESEND_MINUTES)),
-          ),
+          lt(inviteRequests.decidedAt, minutesAgo(RESEND_MINUTES)),
         ),
       })
       .returning();
@@ -203,10 +203,9 @@ const unsent = and(
 export async function listRequests(): Promise<InviteRequest[]> {
   const db = getDb();
 
-  // A sent link that ran out is finished with. Asking again brings a new one.
-  await db
-    .delete(inviteRequests)
-    .where(and(isNotNull(inviteRequests.emailedAt), lt(inviteRequests.tokenExpiresAt, sql`now()`)));
+  // An answer as old as a link lasts is finished with, sent or not: some addresses
+  // never take an email. Asking again starts over.
+  await db.delete(inviteRequests).where(lt(inviteRequests.decidedAt, minutesAgo(LINK_DAYS * 24 * 60)));
 
   const rows = await db
     .select({
@@ -317,6 +316,8 @@ const liveToken = (token: string) =>
     eq(inviteRequests.tokenHash, hashToken(token)),
     eq(inviteRequests.status, 'accepted'),
     gt(inviteRequests.tokenExpiresAt, sql`now()`),
+    // Taking an approval back ends the link too, even one that was just being sent.
+    sql`exists (select 1 from approved_emails a where a.email = invite_requests.email)`,
   );
 
 /**

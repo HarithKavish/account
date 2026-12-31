@@ -66,8 +66,8 @@ export default function PrivacyPage() {
         <li>
           <strong>Your request for an invite</strong>, if you send one: your email address, your
           message, and which site you came from. The owner reads it. It is deleted once a no has been
-          emailed to you, or once you have made your account. If you are invited and do not join, it
-          is deleted after the link in the email expires, the next time the owner opens the list.
+          emailed to you, or once you have made your account. Otherwise it is deleted a week after
+          the owner answered, the next time they open the list.
         </li>
       </ul>
 
@@ -220,10 +220,11 @@ export default function PrivacyPage() {
 
       <h2>Your IP address</h2>
       <p>
-        Requests for an invite are limited to five per ten minutes. To count them, the database holds a
-        scrambled form of your IP address, made with a secret key that is not in the database. The
-        address itself is <strong>never written there</strong>, the scrambled form is linked to no
-        account, and it is removed by the first request after your ten minutes are over.
+        Requests for an invite, and attempts to sign in with a password, are limited per ten minutes.
+        To count them, the database holds a scrambled form of your IP address, and of the email or
+        user ID you typed to sign in, made with a secret key that is not in the database. The address
+        itself is <strong>never written there</strong>, the scrambled forms are linked to no account,
+        and they are removed by the first attempt anybody makes after your ten minutes are over.
         Our hosting provider keeps its own request logs, as any web host does.
       </p>
 

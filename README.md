@@ -491,8 +491,8 @@ Known limitations, stated deliberately:
 - **No Content-Security-Policy yet.** It needs a nonce for the inline theme
   script.
 - **Anybody can request an invite for somebody else's address.** The answer goes
-  to that address, so all it can cause is one email per answer, or one link every
-  ten minutes for an address already approved.
+  to that address, so all it can cause is one email per answer, or one link a
+  day for an address already approved.
 - **Older accounts may hold an address nobody proved.** `/approved` marks them.
   Such an address does not sign in and does not block its real owner.
 - **HTTPS in production is not yet provided by this application's own
@@ -543,14 +543,16 @@ signs in with Google and approves somebody.
 
 ## Rate limiting
 
-Invite requests are rate limited to protect against automated abuse. Creating an
-account needs a link nobody can guess, so it is not counted.
+Invite requests and password sign-ins are rate limited to protect against automated
+abuse. Creating an account needs a link nobody can guess, so it is not counted.
 
 - **Store:** the `signup_limits` table in the account database, so the limit
   needs no service that can disappear on its own.
 - **Algorithm:** a fixed window, counted in one atomic statement.
-- **Limit:** 5 requests per 10 minutes.
-- **Key:** a hash of the environment and the client IP (leftmost
+- **Limit, per 10 minutes:** 5 requests from one IP; 20 sign-ins from one IP, and 100
+  to one email or user ID from anywhere. Filling the last one shuts the password out
+  for the rest of the window, but not a passkey or Google.
+- **Key:** a hash of the environment and the name typed, or the client IP (leftmost
   `x-forwarded-for` entry, or `x-real-ip`), keyed with the database connection
   string. The address itself is never stored, and the table alone cannot give it
   back. Rows are removed by the next attempt after their window ends.

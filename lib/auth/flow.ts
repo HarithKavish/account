@@ -130,6 +130,8 @@ export function safeNext(next: string | null): string {
      */
     try {
       const relative = new URL(next, 'https://placeholder.invalid');
+      // `/.//host` only becomes `//host` once it is parsed, so this is asked again.
+      if (relative.pathname.startsWith('//')) return '/account';
       return relative.pathname + relative.search + relative.hash;
     } catch {
       return '/account';

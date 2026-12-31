@@ -11,13 +11,14 @@
  * which is also where the links come from.
  */
 
-import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { createHash, randomUUID } from 'node:crypto';
+import { eq, inArray, sql } from 'drizzle-orm';
 
 import { approveEmail, isApproved, listApproved, removeApproval } from '../lib/account/approved';
 import { resolveFederatedIdentity, verifyAccountPassword } from '../lib/account/identity';
 import { completeAccount, decide, invitedAddress, listRequests, requestInvite } from '../lib/account/invites';
-import { startedAt } from '../lib/auth/flow';
+import { countAttempt } from '../lib/account/rate-limit';
+import { safeNext, startedAt } from '../lib/auth/flow';
 import { hashPassword } from '../lib/account/password';
 import { getDb, schema } from '../lib/db/client';
 
@@ -162,11 +163,14 @@ const known = address();
 await approveEmail(known);
 await ask(known);
 check('an address approved beforehand gets its link without a decision', mailTo(known).length === 1 && !(await waiting(known)));
-await db.update(inviteRequests).set({ decidedAt: sql`now() - interval '11 minutes'` }).where(eq(inviteRequests.email, known));
+await db.update(inviteRequests).set({ decidedAt: sql`now() - interval '25 hours'` }).where(eq(inviteRequests.email, known));
 await ask(known);
 const [older, newer] = mailTo(known).map(tokenIn);
 check('a lost link is replaced', (await invitedAddress(older)) === null && (await invitedAddress(newer)) === known);
 await removeApproval(known);
+await db.insert(inviteRequests).values({ email: known, message: '', returnTo: '/', status: 'accepted', decidedAt: sql`now()`, tokenHash: createHash('sha256').update('late').digest('hex'), tokenExpiresAt: sql`now() + interval '1 day'` });
+check('a link that was still being sent when the approval was taken back is no use', !(await complete('late')).ok);
+await db.delete(inviteRequests).where(eq(inviteRequests.email, known));
 check('taking back the approval ends the invitation', (await invitedAddress(newer)) === null);
 
 const late = address();
@@ -182,10 +186,33 @@ await ask(viaGoogle);
 const googled = await resolveFederatedIdentity(google(viaGoogle));
 check('joining with Google instead uses up the invitation', googled.ok && (await invitedAddress(tokenIn(mailTo(viaGoogle)[0]))) === null);
 
-await ask('"<b>x</b>"@example.com');
-const odd = (await listRequests()).find((r) => r.email.includes('<b>'));
-if (odd) await decide(odd.id, 'reject');
-check('an address cannot put HTML in an email', !odd || !outbox.at(-1)!.html.includes('<b>x'));
+for (const odd of ['"<b>x</b>"@example.com', 'evil.example/x<victim@example.com>', 'a@example.com,b@example.com', 'a:b@example.com']) {
+  check(`${odd} is refused`, !(await ask(odd)));
+}
+check('an ordinary odd address is not', await ask(`o'neil+${randomUUID()}@mail.example.co.uk`));
+
+const bouncing = address();
+await ask(bouncing);
+mailStatus = 422;
+await decide((await waiting(bouncing))!.id, 'reject');
+mailStatus = 200;
+check('a no that cannot be sent stays on the list', (await waiting(bouncing))?.decision === 'reject');
+await db.update(inviteRequests).set({ decidedAt: sql`now() - interval '8 days'` }).where(eq(inviteRequests.email, bouncing));
+check('for a week', !(await waiting(bouncing)) && (await db.$count(inviteRequests, eq(inviteRequests.email, bouncing))) === 0);
+
+// A full list
+const invited = address();
+await approveEmail(invited);
+const crowd = Array.from({ length: 50 }, () => ({ email: address(), message: '', returnTo: '/' }));
+await db.insert(inviteRequests).values(crowd);
+check('a full list refuses a stranger', !(await ask(address())));
+check('and an approved address alike', !(await ask(invited)));
+await db.delete(inviteRequests).where(inArray(inviteRequests.email, crowd.map((r) => r.email)));
+
+// Too many attempts
+const key = randomUUID();
+const tries = await Promise.all(Array.from({ length: 8 }, () => countAttempt(key, 5)));
+check('eight attempts at once: five get through', tries.filter((t) => t.allowed).length === 5);
 
 // Where they go afterwards
 const authorize = (query: string) => startedAt(`/oauth/authorize?${query}&state=x`);
@@ -194,6 +221,9 @@ check('from Nexus: Nexus', authorize('client_id=nexus') === 'https://connect.har
 check('from the Store: the Store', authorize('client_id=nexus&from=store') === '/open_store');
 check('from an unknown app: the account', authorize('client_id=nobody') === '/account');
 check('from a page: that page', startedAt('https://store.harithkavish.com/x') === 'https://store.harithkavish.com/x');
+for (const next of ['/.//evil.example', '/..//evil.example', '/%2e//evil.example', '//evil.example', '/\\evil.example', '/a/..//evil.example']) {
+  check(`${next} stays here`, new URL(safeNext(next), 'https://here.example').host === 'here.example');
+}
 check('from another site: the account', startedAt('https://example.com/') === '/account');
 
 console.log(failed ? `\n${failed} failed` : '\nAll passed');

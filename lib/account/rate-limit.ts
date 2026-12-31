@@ -7,7 +7,7 @@ import { getDb, schema } from '../db/client';
 import { readDatabaseEnv } from '../env';
 
 /**
- * Rate limiting for invite requests.
+ * Rate limiting for invite requests and password sign-in.
  *
  * The counter lives in the account database, so it is shared across every
  * serverless instance and needs no service of its own: if the database is
@@ -22,6 +22,13 @@ import { readDatabaseEnv } from '../env';
 
 const WINDOW_MINUTES = 10;
 const MAX_ATTEMPTS = 5;
+/** Sign-ins from one place. Room for a household and its typing mistakes. */
+const MAX_LOGINS_HERE = 20;
+/**
+ * Sign-ins to one name, from anywhere. Loose on purpose: whoever fills it shuts the
+ * owner's password out until the window ends, though not their passkey or Google.
+ */
+const MAX_LOGINS_FOR_NAME = 100;
 
 /**
  * Keeps environments that share a database from sharing counters. `VERCEL_ENV`
@@ -39,13 +46,15 @@ function environment(): string {
  * every IPv4 address can be tried in minutes, so the hash is keyed with the
  * connection string: a secret that is not in the database, nor in a backup of it.
  */
-async function clientKey(): Promise<string> {
+async function clientKey(purpose: 'signup' | 'login'): Promise<string> {
   const headerList = await headers();
   const address =
     headerList.get('x-forwarded-for')?.split(',')[0].trim() || headerList.get('x-real-ip') || 'unknown';
-  return createHmac('sha256', readDatabaseEnv().url)
-    .update(`signup:${environment()}:${address}`)
-    .digest('hex');
+  return keyed(`${purpose}:${environment()}:${address}`);
+}
+
+function keyed(value: string): string {
+  return createHmac('sha256', readDatabaseEnv().url).update(value).digest('hex');
 }
 
 export type RateLimitOutcome =
@@ -54,7 +63,7 @@ export type RateLimitOutcome =
   | { allowed: false; reason: 'unavailable' };
 
 /** Counts one attempt for this key. A single statement, so parallel attempts cannot slip past. */
-export async function countSignupAttempt(key: string): Promise<RateLimitOutcome> {
+export async function countAttempt(key: string, max: number): Promise<RateLimitOutcome> {
   const { signupLimits } = schema;
   const windowEnd = sql`now() + ${WINDOW_MINUTES} * interval '1 minute'`;
   const expired = sql`${signupLimits.resetsAt} <= now()`;
@@ -74,19 +83,31 @@ export async function countSignupAttempt(key: string): Promise<RateLimitOutcome>
       secondsLeft: sql<number>`ceil(extract(epoch from ${signupLimits.resetsAt} - now()))::int`,
     });
 
-  if (row.attempts <= MAX_ATTEMPTS) return { allowed: true };
+  if (row.attempts <= max) return { allowed: true };
   return { allowed: false, reason: 'limited', retryAfterSeconds: Math.max(1, row.secondsLeft) };
 }
 
-export async function checkSignupRateLimit(): Promise<RateLimitOutcome> {
+export const checkSignupRateLimit = () =>
+  limited(async () => countAttempt(await clientKey('signup'), MAX_ATTEMPTS));
+
+/** Counted before the password is looked at, so guesses sent all at once are counted too. */
+export const checkLoginRateLimit = (name: string) =>
+  limited(async () => {
+    const here = await countAttempt(await clientKey('login'), MAX_LOGINS_HERE);
+    if (!here.allowed) return here;
+    const key = keyed(`login-name:${environment()}:${name.trim().toLowerCase()}`);
+    return countAttempt(key, MAX_LOGINS_FOR_NAME);
+  });
+
+async function limited(count: () => Promise<RateLimitOutcome>): Promise<RateLimitOutcome> {
   try {
-    const outcome = await countSignupAttempt(await clientKey());
+    const outcome = await count();
     // Finished windows are useless; nothing else removes them.
     await getDb().delete(schema.signupLimits).where(lte(schema.signupLimits.resetsAt, sql`now()`));
     return outcome;
   } catch (error) {
     // Drizzle's own error is the query; what went wrong is its cause.
-    console.error('[signup] rate limiter unavailable:', error instanceof Error ? (error.cause ?? error) : error);
+    console.error('[account] rate limiter unavailable:', error instanceof Error ? (error.cause ?? error) : error);
     return { allowed: false, reason: 'unavailable' };
   }
 }

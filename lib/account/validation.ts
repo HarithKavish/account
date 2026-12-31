@@ -23,9 +23,10 @@ export const INVITE_MESSAGE_MAX = 500;
  * Something before an @, something after it, a dot in the domain, no spaces.
  * Tighter patterns reject addresses that genuinely work, and a pattern cannot
  * establish that an address exists anyway — only delivery can. So this catches
- * typing mistakes and nothing more.
+ * typing mistakes, and the punctuation that would make `text<a@b.c>` be read by a
+ * mail service as a name and another address.
  */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@<>()[\],;:"\\]+@[^\s@.<>()[\],;:"\\]+\.[^\s@<>()[\],;:"\\]+$/;
 
 /**
  * Letters, digits, and . _ - + @ — which permits email-style identities as well
