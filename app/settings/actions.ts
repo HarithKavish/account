@@ -3,9 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 
-import { isPictureSource, resolvePicture, setPictureSource } from '@/lib/account/connections';
+import { isPictureSource, setPictureSource } from '@/lib/account/connections';
 import { updateName } from '@/lib/account/manage';
-import { publishDisplayUser } from '@/lib/auth/ecosystem-cookie';
+import { refreshDisplayUser } from '@/lib/auth/ecosystem-cookie';
+import { hostOf } from '@/lib/auth/hosts';
 import { requireAccount } from '@/lib/auth/require';
 
 export interface FieldState {
@@ -20,17 +21,8 @@ export interface FieldState {
  * changed here is stale everywhere until it is republished. Display only — see
  * ecosystem-cookie.ts.
  */
-async function republish(userId: string, name: string) {
-  const headerList = await headers();
-  await publishDisplayUser(
-    {
-      name,
-      email: null,
-      picture: await resolvePicture(userId),
-      provider: 'password',
-    },
-    headerList.get('host')?.split(':')[0] ?? '',
-  );
+async function republish(userId: string) {
+  await refreshDisplayUser(userId, hostOf((await headers()).get('host')));
 }
 
 /** Save one name field. The other is left exactly as it was. */
@@ -55,7 +47,7 @@ export async function saveNameField(
 
   if (!result.ok) return { error: result.error.message, saved: false };
 
-  await republish(account.id, `${result.data.firstName} ${result.data.lastName}`.trim());
+  await republish(account.id);
 
   revalidatePath('/settings');
   revalidatePath('/account');
@@ -78,7 +70,7 @@ export async function savePictureSource(
   const result = await setPictureSource(account.id, source);
   if (!result.ok) return { error: result.error.message, saved: false };
 
-  await republish(account.id, `${account.firstName} ${account.lastName}`.trim());
+  await republish(account.id);
 
   revalidatePath('/settings');
   revalidatePath('/account');

@@ -5,6 +5,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { getDb, schema } from '@/lib/db/client';
 import { GOOGLE_ISSUER } from '@/lib/auth/google';
 import { GRAVATAR_ISSUER } from '@/lib/auth/gravatar';
+import { ACCOUNT_HOST } from '@/lib/auth/hosts';
 import type { Result, VerifiedProviderIdentity } from './types';
 
 /**
@@ -364,4 +365,21 @@ export async function resolvePicture(userId: string): Promise<string | null> {
 
   const connections = await listConnections(userId);
   return connections.find((c) => c.id === source && c.connected)?.picture ?? null;
+}
+
+/**
+ * Where other surfaces find this account's picture: our address, never the
+ * provider's.
+ *
+ * They keep what they are given. Nexus and its apps hold it until the next
+ * sign-in, and the display cookie lasts a year in each browser, so a provider's
+ * own address left a picture changed on one device stale on every other. This
+ * address answers with whatever is chosen at the time (`app/picture`), so the
+ * copies cannot go stale.
+ *
+ * `v` is ignored there. It only makes a newly given address new to the browser,
+ * so whoever changes their picture sees it at once and not when the cache ends.
+ */
+export function pictureAddress(userId: string): string {
+  return `https://${ACCOUNT_HOST}/picture/${userId}?v=${Date.now().toString(36)}`;
 }

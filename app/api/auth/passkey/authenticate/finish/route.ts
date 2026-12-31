@@ -5,7 +5,7 @@ import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import { eq } from 'drizzle-orm';
 
 import { findByCredentialId, markUsed } from '@/lib/account/passkeys';
-import { resolvePicture } from '@/lib/account/connections';
+import { pictureAddress } from '@/lib/account/connections';
 import { publishDisplayUser } from '@/lib/auth/ecosystem-cookie';
 import { safeNext } from '@/lib/auth/flow';
 import { destinationFor } from '@/lib/auth/handoff';
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
     {
       name: `${user.firstName} ${user.lastName}`.trim(),
       email: null,
-      picture: await resolvePicture(user.id),
+      picture: pictureAddress(user.id),
       provider: 'password',
     },
     hostOf(headerList.get('host')),

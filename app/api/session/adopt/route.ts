@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 
 import { safeNext } from '@/lib/auth/flow';
+import { refreshDisplayUser } from '@/lib/auth/ecosystem-cookie';
 import { consumeHandoffTicket } from '@/lib/auth/handoff';
 import { AUTH_HOST, hostOf, isAdoptHost } from '@/lib/auth/hosts';
 import { attemptCookie } from '@/lib/auth/require';
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
   }
 
   await createSession(userId, headerList.get('user-agent'));
+  await refreshDisplayUser(userId, host);
 
   const response = NextResponse.redirect(destination);
   response.cookies.set(attemptCookie());
