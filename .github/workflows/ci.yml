@@ -29,7 +29,7 @@ jobs:
         run: npm run lint
 
       # The build must not need real credentials: nothing may connect to the
-      # database or Redis at build time. A failure here means something is
+      # database at build time. A failure here means something is
       # reaching for a live service during prerender.
       - name: Build
         run: npm run build

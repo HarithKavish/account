@@ -19,12 +19,16 @@ const from = process.env.SOURCE_DATABASE_URL;
 const to = process.env.DATABASE_URL_UNPOOLED;
 if (!from || !to) throw new Error('Set SOURCE_DATABASE_URL and DATABASE_URL_UNPOOLED.');
 
+/** Sign-up counters live ten minutes, so they are left behind. */
+const NOT_COPIED: string[] = [getTableName(schema.signupLimits)];
+
 /** Our tables, each after the ones it refers to. */
 function tablesInOrder(): string[] {
   const waiting = new Map<string, Set<string>>();
   for (const table of Object.values(schema)) {
     if (!is(table, PgTable)) continue;
     const name = getTableName(table);
+    if (NOT_COPIED.includes(name)) continue;
     const needs = getTableConfig(table).foreignKeys.map((key) => getTableName(key.reference().foreignTable));
     waiting.set(name, new Set(needs.filter((other) => other !== name)));
   }
@@ -61,7 +65,7 @@ try {
   const known = await source.query<{ name: string }>(
     "select table_name as name from information_schema.tables where table_schema = current_schema() and table_type = 'BASE TABLE'",
   );
-  const extra = known.rows.map((r) => r.name).filter((name) => !tables.includes(name));
+  const extra = known.rows.map((r) => r.name).filter((name) => ![...tables, ...NOT_COPIED].includes(name));
   if (extra.length) throw new Error(`The source has tables this version does not know: ${extra.join(', ')}`);
 
   for (const table of tables) {
