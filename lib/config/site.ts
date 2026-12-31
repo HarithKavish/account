@@ -15,6 +15,8 @@ export const site = {
   url: SITE_URL,
   parentUrl: 'https://harithkavish.com',
   summary: 'Create and manage your HarithKavish Account.',
+  /** Where somebody asks for an invitation. Already public in the privacy policy. */
+  contactEmail: 'harithkavish40@gmail.com',
 } as const;
 
 /**

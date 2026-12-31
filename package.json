@@ -19,6 +19,7 @@
     "verify:signup": "tsx scripts/verify-signup.mts",
     "verify:passkeys": "tsx scripts/verify-passkeys.mts",
     "verify:account-type": "tsx scripts/verify-account-type.mts",
+    "verify:approved": "node --conditions=react-server --import tsx scripts/verify-approved.mts",
     "db:schema": "tsx scripts/schema-report.mts",
     "db:migrate:deploy": "tsx scripts/migrate-on-deploy.mts"
   },

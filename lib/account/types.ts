@@ -41,6 +41,10 @@ export type AccountErrorCode =
   | 'user_id_taken'
   /** A provider identity that already belongs to a different account. */
   | 'identity_taken'
+  /** Nobody has approved this address for a new account. */
+  | 'not_approved'
+  /** The address typed at sign-up already belongs to an account. */
+  | 'email_taken'
   | 'rate_limited'
   | 'rate_limit_unavailable'
   | 'database_unavailable'
