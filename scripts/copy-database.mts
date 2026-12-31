@@ -19,8 +19,11 @@ const from = process.env.SOURCE_DATABASE_URL;
 const to = process.env.DATABASE_URL_UNPOOLED;
 if (!from || !to) throw new Error('Set SOURCE_DATABASE_URL and DATABASE_URL_UNPOOLED.');
 
-/** Sign-up counters live ten minutes and invitations a week, so they are left behind. */
-const NOT_COPIED: string[] = [getTableName(schema.signupLimits), getTableName(schema.invites)];
+/**
+ * Sign-up counters live ten minutes, so they are left behind. The approved
+ * addresses are the target's own: the first database this copies from has none.
+ */
+const NOT_COPIED: string[] = [getTableName(schema.signupLimits), getTableName(schema.approvedEmails)];
 
 /** Our tables, each after the ones it refers to. */
 function tablesInOrder(): string[] {

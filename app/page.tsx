@@ -33,12 +33,15 @@ export default async function HomePage() {
       <section className="hero">
         <h1 className="hero__title">Your HarithKavish Account</h1>
         <p className="hero__lead">
-          One account used across HarithKavish platforms and services. This is where you manage
-          it. New accounts are by invitation only.
+          One account used across HarithKavish platforms and services. This is where you create it
+          and manage it.
         </p>
 
         <div className="hero__actions">
-          <Link className="button button--primary" href="/account">
+          <Link className="button button--primary" href="/create_account">
+            Create your account
+          </Link>
+          <Link className="button button--secondary" href="/account">
             Manage your account
           </Link>
         </div>

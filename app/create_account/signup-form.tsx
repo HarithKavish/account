@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { BrandMark } from '@/components/brand';
 import { Field, FormAlert, SubmitButton } from '@/components/form';
-import { authPlatform } from '@/lib/config/site';
+import { authPlatform, site } from '@/lib/config/site';
 import { createAccountAction, type SignupSuccess } from './actions';
 import {
   PASSWORD_MIN,
@@ -21,6 +21,22 @@ const STRENGTH_LABEL = {
   fair: 'Good.',
   strong: 'Strong.',
 } as const;
+
+/**
+ * An email to the owner, written for whoever is asking. It is sent from their
+ * own mailbox, so the owner sees that the address is theirs before approving it.
+ */
+function invitationRequest(name: string, email: string): string {
+  const body = [
+    'Hi Harith,',
+    '',
+    'Could I have an invitation for Nexus?',
+    '',
+    `My name: ${name}`,
+    `The email I will use for my account: ${email}`,
+  ].join('\r\n');
+  return `mailto:${site.contactEmail}?subject=${encodeURIComponent('Invitation for Nexus')}&body=${encodeURIComponent(body)}`;
+}
 
 /** Shown once the account genuinely exists in the database. */
 function Created({ account }: { account: SignupSuccess }) {
@@ -48,7 +64,7 @@ function Created({ account }: { account: SignupSuccess }) {
   );
 }
 
-export function SignupForm({ invite, googleUrl }: { invite: string; googleUrl: string | null }) {
+export function SignupForm() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -65,7 +81,7 @@ export function SignupForm({ invite, googleUrl }: { invite: string; googleUrl: s
     event.preventDefault();
     setFormError(null);
 
-    const input = { firstName, lastName, email, userId, password, confirmPassword, invite };
+    const input = { firstName, lastName, email, userId, password, confirmPassword };
 
     // Fast feedback only. The server runs the same rules authoritatively.
     const errors = validateCreateAccount(input);
@@ -213,16 +229,16 @@ export function SignupForm({ invite, googleUrl }: { invite: string; googleUrl: s
           </div>
         </form>
 
-        {googleUrl ? (
-          <>
-            <div className="login-divider" role="separator">
-              <span>or</span>
-            </div>
-            <a className="button button--secondary button--full" href={googleUrl}>
-              Create it with Google
-            </a>
-          </>
-        ) : null}
+        <p className="auth-card__footer">Don&rsquo;t have an invitation for Nexus?</p>
+        <a
+          className="button button--secondary button--full"
+          href={invitationRequest(`${firstName} ${lastName}`.trim(), email.trim())}
+        >
+          Get an invite from Harith
+        </a>
+        <p className="auth-card__footer">
+          This opens an email to <span className="mono">{site.contactEmail}</span>.
+        </p>
 
         <p className="auth-card__footer">
           Signing in happens at {authPlatform.domain}, not here.

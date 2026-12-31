@@ -34,8 +34,6 @@ interface FlowState extends FlowSecrets {
   next: string | null;
   mode: FlowMode;
   provider: FlowProvider;
-  /** The invitation someone new is signing up with. Checked when it is spent. */
-  invite?: string | null;
 }
 
 /**
@@ -61,10 +59,9 @@ export async function setFlowCookie(
   next: string | null,
   mode: FlowMode = 'sign-in',
   provider: FlowProvider = 'google',
-  invite: string | null = null,
 ): Promise<void> {
   const jar = await cookies();
-  const state: FlowState = { ...secrets, next, mode, provider, invite };
+  const state: FlowState = { ...secrets, next, mode, provider };
   jar.set(COOKIE, JSON.stringify(state), {
     httpOnly: true,
     secure: true,

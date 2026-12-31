@@ -60,8 +60,8 @@ export default function PrivacyPage() {
           changed.
         </li>
         <li>
-          <strong>The invitation you joined with</strong>: a short note the owner wrote to remember
-          who it was for, and when it was used.
+          <strong>The approved addresses</strong>: the email addresses the owner lets create an
+          account. Yours can be on it before you join, and stays until the owner removes it.
         </li>
       </ul>
 

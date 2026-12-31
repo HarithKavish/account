@@ -13,7 +13,7 @@ import { publishDisplayUser } from '@/lib/auth/ecosystem-cookie';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Every failure lands here. The reason is not in the URL, except the one the person can act on. */
+/** Every failure lands here. The reason is never in the URL. */
 function refuse(origin: string, error = 'sign_in_failed') {
   return NextResponse.redirect(`${origin}/login?error=${error}`);
 }
@@ -76,9 +76,9 @@ export async function GET(request: Request) {
     );
   }
 
-  const resolved = await resolveFederatedIdentity(identity, flow.invite);
+  const resolved = await resolveFederatedIdentity(identity);
   if (!resolved.ok) {
-    return refuse(origin, resolved.error.code === 'invitation_required' ? 'invitation_required' : undefined);
+    return refuse(origin, resolved.error.code === 'not_approved' ? 'not_approved' : undefined);
   }
 
   const { profile, created } = resolved.data;

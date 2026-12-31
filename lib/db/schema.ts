@@ -544,23 +544,11 @@ export const signupLimits = pgTable(
 );
 
 /**
- * One-time invitations. An account can only be created by spending one:
- * `lib/account/invites.ts`. They live a week and are not copied when the
- * database moves.
+ * The addresses the owner lets create an account. `lib/account/approved.ts`
+ * reads it when an account is about to be created, and at no other time.
  */
-export const invites = pgTable(
-  'invites',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    /** SHA-256 of the token in the link. The token itself is never stored. */
-    tokenHash: text('token_hash').notNull(),
-    /** Who the owner said it is for. Shown only to the owner. */
-    note: text('note').notNull(),
-
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    usedAt: timestamp('used_at', { withTimezone: true }),
-    usedBy: uuid('used_by').references(() => users.id, { onDelete: 'cascade' }),
-  },
-  (table) => [uniqueIndex('invites_token_hash_unique').on(table.tokenHash)],
-);
+export const approvedEmails = pgTable('approved_emails', {
+  /** Lowercased, like `users.email`. */
+  email: text('email').primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

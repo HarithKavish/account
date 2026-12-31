@@ -161,18 +161,18 @@ Run `npm run env:check` to confirm which branch you are pointed at, and
 ```
 app/
   page.tsx              Entry point
-  create_account/       Opens only with an invitation
+  create_account/
     page.tsx            Dynamic route (must not be prerendered)
     signup-form.tsx     Client component
     actions.ts          'use server' — account creation entry point
-  invites/              Making and cancelling invitations, owner only
+  approved/             Who may create an account; owner only
   account/, settings/, security/, delete/    Management UI
 components/
   pending-auth.tsx      The Account/Auth boundary, made visible in the UI
 lib/
   account/
     service.ts          createAccount(), isUserIdAvailable()
-    invites.ts          Making, spending and listing invitations
+    approved.ts         The addresses that may create an account
     password.ts         Argon2id hashing and verification
     rate-limit.ts       Sign-up limiter, counted in PostgreSQL
     validation.ts       Shared rules; authoritative on the server
@@ -187,7 +187,7 @@ drizzle/                Generated SQL migrations
 scripts/
   env-check.mts         Reports the resolved environment
   verify-signup.mts     Verification against the real database
-  verify-invites.mts    No invitation, no account: against a local database
+  verify-approved.mts   Who may join; local database only
 ```
 
 `lib/db/client.ts`, `lib/account/password.ts` and `lib/account/rate-limit.ts`
@@ -255,17 +255,6 @@ The FK is nullable with `ON DELETE SET NULL` so deleting an account does not
 remove its audit trail, while the trail retains no copy of the identity.
 **No credential material is ever written to `metadata`.**
 
-### `invites`
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` PK | `gen_random_uuid()` |
-| `token_hash` | `text` NOT NULL | SHA-256 of the link's token, **unique** |
-| `note` | `text` NOT NULL | Who the owner made it for |
-| `created_at`, `expires_at` | `timestamptz` NOT NULL | Seven days apart |
-| `used_at` | `timestamptz` NULL | Set once, when an account is created |
-| `used_by` | `uuid` NULL | FK → `users.id`, **ON DELETE CASCADE**: the note names a person, so it goes with their account |
-
 ### Tables that intentionally do not exist
 
 - **No session table.** Sessions belong to the Auth Platform.
@@ -277,19 +266,6 @@ remove its audit trail, while the trail retains no copy of the identity.
 ## Account creation
 
 The only fully implemented lifecycle operation. It writes to the real database.
-
-**By invitation only.** The owner makes a link at `/invites`; it creates one
-account, by password or with Google, and stops working after that or after seven
-days. Signing in, and connecting a provider to an account that already exists,
-never needs one.
-
-- Only a hash of the link is stored, so it is shown once.
-- It is spent by one conditional `UPDATE` in the transaction that creates the
-  account. Two people on one link cannot both get in, and a sign-up that fails
-  leaves the link usable.
-- The owner is whoever `lib/admin/owner.ts` says it is, which takes an address
-  proved through Google. Until the owner has signed in that way, nobody can make
-  an invitation and sign-up is closed.
 
 ```
 First name
@@ -306,13 +282,11 @@ Server-side validation            authoritative
        ↓
 Rate limit check                  before hashing, so Argon2 is not itself the DoS
        ↓
-Invitation check                  no invitation, no password hash
-       ↓
 User ID uniqueness check          friendly message; not relied on for correctness
        ↓
 Argon2id password hashing
        ↓
-PostgreSQL persistence            user + event + spent invitation, one transaction
+PostgreSQL persistence            user + event written in one transaction
        ↓
 account_created audit event
        ↓
@@ -521,6 +495,8 @@ Implemented and verified in this repository:
   what holds under concurrent signups, and `23505` is handled.
 - **Server-side validation** is authoritative; the client copy exists for speed
   of feedback only.
+- **Accounts only for approved addresses** — see
+  [Who can create an account](#who-can-create-an-account).
 - **Account creation rate limiting**, counted in the database — see below.
 - **CSRF protection** for account creation via Next.js Server Actions, which
   verify the request Origin.
@@ -540,12 +516,41 @@ Known limitations, stated deliberately:
 
 - **No Content-Security-Policy yet.** It needs a nonce for the inline theme
   script.
-- **Signup reveals whether a user ID is taken**, to someone holding an
-  invitation. Unavoidable on a form that must let the user choose a free
-  identifier.
+- **Signup reveals whether a user ID is taken.** Unavoidable on a form that must
+  let the user choose a free identifier.
+- **Signup reveals whether an address is approved, and whether an approved one
+  has an account.** Both at five attempts per ten minutes.
+- **An address typed at signup is not proved.** Somebody who knows an approved
+  address can use it before its owner does. `/approved` marks such an account,
+  and the real owner still gets their own through Google.
 - **HTTPS in production is not yet provided by this application's own
   deployment**, because the application is not deployed. See
   [Deployment](#deployment).
+
+---
+
+## Who can create an account
+
+Only somebody whose email address the owner has approved. The rule lives in
+`lib/account/approved.ts` and is asked when an account is about to be created,
+never when somebody signs in.
+
+- **With Google:** a known Google account signs in, and a proved address that
+  matches an account with a proved address is linked to it, both as before. Only
+  then would an account be created, and that needs an approved address which
+  Google has proved.
+- **With the form:** the address must be approved and must not already belong to
+  an account. This is checked before hashing, and again inside the transaction
+  with the approval locked, so parallel attempts with one address take turns.
+
+The owner keeps the list at `/approved`; for everyone else that page is a 404,
+and its actions check the caller themselves. Removing an address stops it from
+creating an account and leaves an existing account alone. Somebody without an
+invitation can ask for one from the signup page, which opens an email to the
+owner; the site stores nothing about the request.
+
+A new database has no approved addresses, so nobody can join until the owner
+signs in with Google and approves somebody.
 
 ---
 
@@ -644,7 +649,10 @@ npm run db:schema       # print tables, enums, indexes, constraints, row counts
 The production build requires **no** credentials — nothing connects to the
 database at build time. CI enforces this.
 
-### Verification script
+### Verification scripts
+
+`npm run verify:approved` checks who may create an account. It creates accounts,
+so it refuses any database that is not local.
 
 After creating an account through the signup form:
 
@@ -661,9 +669,6 @@ PostgreSQL itself rejects a duplicate `user_id`.
 
 The script is read-only apart from one duplicate-insert test, which runs inside
 a transaction that is rolled back.
-
-`npm run verify:invites` runs the invitation code against a **local** database
-with the migrations applied, and refuses any other, because it creates accounts.
 
 ### Continuous integration
 
@@ -799,8 +804,8 @@ production is.
 - Argon2id password hashing
 - Server-side validation
 - Database-enforced `user_id` uniqueness
+- Account creation for approved addresses only, with a page for the owner
 - Account creation rate limiting
-- Accounts by invitation only
 - `account_created` audit event
 - Account lifecycle data model, including deletion state columns
 - Management UI structure for profile, security and deletion
@@ -831,9 +836,8 @@ integration work.
 | Route | Rendering | State |
 | --- | --- | --- |
 | `/` | Static | Implemented |
-| `/create_account` | Dynamic | **Implemented — writes to the database**, with an invitation |
-| `/signup` | Static | Redirects to `/create_account` |
-| `/invites` | Dynamic | **Implemented** — making and cancelling invitations, owner only |
+| `/create_account` | Dynamic | **Implemented — writes to the database** |
+| `/approved` | Dynamic | **Implemented** — who may create an account, owner only |
 | `/account` | Static | Management overview; pending Auth integration |
 | `/settings` | Static | Profile; pending Auth integration |
 | `/security` | Static | Password, passkeys, sessions; pending Auth integration |

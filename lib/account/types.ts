@@ -39,10 +39,12 @@ export interface AccountProfile {
 export type AccountErrorCode =
   | 'validation_failed'
   | 'user_id_taken'
-  /** A new account needs an invitation, and there is none that still works. */
-  | 'invitation_required'
   /** A provider identity that already belongs to a different account. */
   | 'identity_taken'
+  /** Nobody has approved this address for a new account. */
+  | 'not_approved'
+  /** The address typed at sign-up already belongs to an account. */
+  | 'email_taken'
   | 'rate_limited'
   | 'rate_limit_unavailable'
   | 'database_unavailable'
@@ -65,8 +67,6 @@ export interface CreateAccountInput {
   userId: string;
   password: string;
   confirmPassword: string;
-  /** The token from the invitation link. */
-  invite: string;
 }
 
 /* -------------------------------------------------------------------------- */

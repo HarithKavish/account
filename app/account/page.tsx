@@ -97,10 +97,10 @@ export default async function AccountOverviewPage() {
             </div>
             {viewer.state === 'owner' ? (
               <div className="row">
-                <span className="row__label">Invitations</span>
-                <span className="row__value">Let someone create an account</span>
+                <span className="row__label">Approved people</span>
+                <span className="row__value">Who may create an account</span>
                 <span className="row__trailing">
-                  <Link className="row__action" href="/invites">
+                  <Link className="row__action" href="/approved">
                     Open
                   </Link>
                 </span>
