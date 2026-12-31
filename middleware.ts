@@ -59,14 +59,6 @@ export function middleware(request: NextRequest) {
     return NextResponse.rewrite(url, { request: { headers } });
   }
 
-  // Managing an account is the account host's job. Someone who lands on this
-  // host asking for one is sent there rather than shown a second copy of it.
-  if (pathname === '/create_account' || pathname === '/signup') {
-    return NextResponse.redirect(
-      new URL(`https://account.harithkavish.com/create_account${search}`),
-    );
-  }
-
   return withPath(request);
 }
 

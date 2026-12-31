@@ -1,15 +1,7 @@
 'use server';
 
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
-
 import { verifyAccountPassword } from '@/lib/account/identity';
-import { pictureAddress } from '@/lib/account/connections';
-import { publishDisplayUser } from '@/lib/auth/ecosystem-cookie';
-import { createSession } from '@/lib/auth/session';
-import { destinationFor } from '@/lib/auth/handoff';
-import { hostOf } from '@/lib/auth/hosts';
-import { safeNext } from '@/lib/auth/flow';
+import { enter } from '@/lib/auth/enter';
 
 export interface LoginState {
   error: string | null;
@@ -30,33 +22,16 @@ export async function signInWithPassword(
   const password = String(formData.get('password') ?? '');
 
   if (!userId || !password) {
-    return { error: 'Enter your user ID and password.' };
+    return { error: 'Enter your email or user ID, and your password.' };
   }
 
   const profile = await verifyAccountPassword(userId, password);
   if (!profile) {
-    return { error: 'That user ID and password do not match an account.' };
+    return { error: 'Those details do not match an account.' };
   }
 
-  const headerList = await headers();
-  await createSession(profile.id, headerList.get('user-agent'));
-  await publishDisplayUser(
-    {
-      name: `${profile.firstName} ${profile.lastName}`.trim(),
-      email: null,
-      picture: pictureAddress(profile.id),
-      provider: 'password',
-    },
-    headerList.get('host')?.split(':')[0] ?? '',
+  return enter(
+    { id: profile.id, name: `${profile.firstName} ${profile.lastName}`.trim() },
+    String(formData.get('next') ?? '') || null,
   );
-
-  /*
-   * Where they land, and with a session when they get there.
-   *
-   * A destination on another of our hostnames cannot see the cookie just set —
-   * `__Host-` is host-only — so the trip goes through that host's adopt route,
-   * which establishes a session of its own. Anywhere else is unchanged.
-   */
-  const destination = safeNext(String(formData.get('next') ?? '') || null);
-  redirect(await destinationFor(destination, hostOf(headerList.get('host')), profile.id));
 }

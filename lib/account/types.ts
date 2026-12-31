@@ -43,8 +43,10 @@ export type AccountErrorCode =
   | 'identity_taken'
   /** Nobody has approved this address for a new account. */
   | 'not_approved'
-  /** The address typed at sign-up already belongs to an account. */
+  /** The invited address already belongs to an account. */
   | 'email_taken'
+  /** An emailed link that was used, replaced or left too long. */
+  | 'invite_expired'
   | 'rate_limited'
   | 'rate_limit_unavailable'
   | 'database_unavailable'
@@ -59,15 +61,6 @@ export interface AccountError {
 }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AccountError };
-
-export interface CreateAccountInput {
-  firstName: string;
-  lastName: string;
-  email: string;
-  userId: string;
-  password: string;
-  confirmPassword: string;
-}
 
 /* -------------------------------------------------------------------------- */
 /* Federation and recovery                                                     */

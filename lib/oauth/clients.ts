@@ -15,6 +15,8 @@ import 'server-only';
 export interface OAuthClient {
   id: string;
   name: string;
+  /** Its front page, for somebody who cannot be sent back into a sign-in they began days ago. */
+  home: string;
   redirectUris: readonly string[];
   /** Env var holding the shared secret for the token exchange. */
   secretEnv: string;
@@ -24,6 +26,7 @@ const CLIENTS: readonly OAuthClient[] = [
   {
     id: 'forge',
     name: 'Forge',
+    home: 'https://forge.harithkavish.com/',
     redirectUris: [
       // Auth.js derives this from the provider id, so it is fixed by that name.
       'https://forge.harithkavish.com/api/auth/callback/harithkavish',
@@ -34,6 +37,7 @@ const CLIENTS: readonly OAuthClient[] = [
   {
     id: 'realmora',
     name: 'Realmora',
+    home: 'https://realmora.harithkavish.com/',
     redirectUris: [
       'https://realmora.harithkavish.com/api/auth/callback',
       // Wrangler Pages Functions' default local dev port.
@@ -44,6 +48,7 @@ const CLIENTS: readonly OAuthClient[] = [
   {
     id: 'diary',
     name: 'Diary',
+    home: 'https://diary.harithkavish.com/',
     redirectUris: [
       // Served by a Worker mounted at /api/* in front of diary's GitHub Pages shell.
       'https://diary.harithkavish.com/api/auth/callback',
@@ -55,6 +60,7 @@ const CLIENTS: readonly OAuthClient[] = [
     // Where a person connects platforms and gives their agents permissions.
     id: 'nexus',
     name: 'Nexus',
+    home: 'https://connect.harithkavish.com/',
     redirectUris: ['https://connect.harithkavish.com/signin/callback'],
     secretEnv: 'OAUTH_SECRET_NEXUS',
   },

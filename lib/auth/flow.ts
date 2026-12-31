@@ -3,6 +3,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 
 import type { FlowSecrets } from './google';
+import { findClient } from '@/lib/oauth/clients';
 import { AUTH_HOST } from './hosts';
 
 /**
@@ -144,4 +145,28 @@ export function safeNext(next: string | null): string {
     // Not a URL at all.
   }
   return '/account';
+}
+
+/** Longer than any page here, short enough to be worth keeping in a row. */
+const STARTED_AT_MAX = 1000;
+
+/**
+ * Where to take somebody whose account will only exist days from now.
+ *
+ * A sign-in cannot be kept that long: the app that began it has forgotten it, and
+ * finishing it would be an error page. So a request that came from an app's
+ * sign-in remembers the app, and everything else remembers the page.
+ */
+export function startedAt(next: string | null): string {
+  const destination = safeNext(next);
+  const url = new URL(destination, `https://${AUTH_HOST}`);
+
+  if (url.pathname === '/oauth/authorize') {
+    const client = findClient(url.searchParams.get('client_id'));
+    if (!client) return '/account';
+    // Nexus says so when the Store sent them, as the Store is an app on their phone.
+    if (client.id === 'nexus' && url.searchParams.get('from') === 'store') return '/open_store';
+    return client.home;
+  }
+  return destination.length <= STARTED_AT_MAX ? destination : '/account';
 }

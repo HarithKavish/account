@@ -38,7 +38,7 @@ export default async function AccountOverviewPage() {
   return (
     <AppShell>
       <AccountLayout title="Overview">
-        <LockoutWarning needsUserId={!account.userId} needsPassword={!withPassword} />
+        <LockoutWarning needsUserId={!account.userId && !account.emailVerified} needsPassword={!withPassword} />
 
         <section className="group">
           <h2 className="group__title">Signed in</h2>

@@ -35,7 +35,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Your email address</strong>, and whether anyone has confirmed it. It is asked for
-          when you create an account and asserted by a provider when you connect one. See{' '}
+          when you request an invite and asserted by a provider when you connect one. See{' '}
           <em>How your address is used</em> below — an address nobody has confirmed is never used
           to find your account.
         </li>
@@ -62,6 +62,12 @@ export default function PrivacyPage() {
         <li>
           <strong>The approved addresses</strong>: the email addresses the owner lets create an
           account. Yours can be on it before you join, and stays until the owner removes it.
+        </li>
+        <li>
+          <strong>Your request for an invite</strong>, if you send one: your email address, your
+          message, and which site you came from. The owner reads it. It is deleted once a no has been
+          emailed to you, or once you have made your account. If you are invited and do not join, it
+          is deleted after the link in the email expires, the next time the owner opens the list.
         </li>
       </ul>
 
@@ -138,7 +144,10 @@ export default function PrivacyPage() {
           would otherwise never expire.
         </li>
         <li>Advertising or analytics identifiers. There are no third-party trackers on this site.</li>
-        <li>Any message sent to your address. Nothing is sent to it at all.</li>
+        <li>
+          The emails sent to your address. The only ones are the answer to your request for an invite
+          and a new link if you ask for one.
+        </li>
       </ul>
 
       <h2>How your address is used</h2>
@@ -149,9 +158,10 @@ export default function PrivacyPage() {
       </p>
       <p>
         <strong>Only a confirmed address is ever used for that.</strong> An address you typed is not
-        confirmed: typing one proves only that it was typed. It becomes confirmed when a provider
-        asserts the same address for an account you are already signed in to, which is what
-        connecting a provider does.
+        confirmed: typing one proves only that it was typed. It becomes confirmed when you create your
+        account from the link emailed to it, or when a provider asserts the same address for an
+        account you are already signed in to, which is what connecting a provider does. You can sign
+        in with a confirmed address and your password.
       </p>
       <p>
         The distinction is the whole point. If an unconfirmed address could be matched, anyone could
@@ -210,10 +220,10 @@ export default function PrivacyPage() {
 
       <h2>Your IP address</h2>
       <p>
-        Sign-up attempts are limited to five per ten minutes. To count them, the database holds a
+        Requests for an invite are limited to five per ten minutes. To count them, the database holds a
         scrambled form of your IP address, made with a secret key that is not in the database. The
         address itself is <strong>never written there</strong>, the scrambled form is linked to no
-        account, and it is removed by the first sign-up attempt after your ten minutes are over.
+        account, and it is removed by the first request after your ten minutes are over.
         Our hosting provider keeps its own request logs, as any web host does.
       </p>
 
@@ -224,6 +234,10 @@ export default function PrivacyPage() {
         <li>
           <strong>Neon</strong> — the database until 31 December 2026. It still holds the accounts
           made before then.
+        </li>
+        <li>
+          <strong>Resend</strong> — sends the emails about your invite. It handles your address and
+          the text of those emails, and keeps its own record of them.
         </li>
         <li>
           <strong>Google</strong> — only if you choose to sign in with or connect it.

@@ -33,13 +33,13 @@ export default async function HomePage() {
       <section className="hero">
         <h1 className="hero__title">Your HarithKavish Account</h1>
         <p className="hero__lead">
-          One account used across HarithKavish platforms and services. This is where you create it
-          and manage it.
+          One account used across HarithKavish platforms and services. Joining is by
+          invitation, and this is where you manage the account.
         </p>
 
         <div className="hero__actions">
-          <Link className="button button--primary" href="/create_account">
-            Create your account
+          <Link className="button button--primary" href="/request_invite">
+            Request Invite
           </Link>
           <Link className="button button--secondary" href="/account">
             Manage your account
@@ -52,7 +52,7 @@ export default async function HomePage() {
           <div className="row">
             <span className="row__label">This site</span>
             <span className="row__value">
-              Creating your account, your profile, your password, and deleting your account.
+              Requesting an invite, your profile, your password, and deleting your account.
             </span>
             <span className="row__trailing" />
           </div>

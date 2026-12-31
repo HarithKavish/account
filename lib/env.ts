@@ -184,6 +184,19 @@ export function hasGravatarEnv(): boolean {
   );
 }
 
+/**
+ * Resend, which delivers the answer to somebody who asked to join. It sees the
+ * address and the message, and nothing else is ever sent through it.
+ */
+export function readResendKey(): string {
+  return required('RESEND_API_KEY');
+}
+
+/** Shared with the hub, the one caller allowed to read and answer invite requests. */
+export function readInvitesKey(): string {
+  return required('INVITES_KEY');
+}
+
 export function readGoogleEnv(): GoogleEnv {
   return {
     clientId: required('GOOGLE_CLIENT_ID'),

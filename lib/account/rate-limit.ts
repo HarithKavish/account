@@ -7,15 +7,15 @@ import { getDb, schema } from '../db/client';
 import { readDatabaseEnv } from '../env';
 
 /**
- * Rate limiting for account creation.
+ * Rate limiting for invite requests.
  *
  * The counter lives in the account database, so it is shared across every
  * serverless instance and needs no service of its own: if the database is
- * reachable the limit works, and if it is not, no account could be created
+ * reachable the limit works, and if it is not, no request could be stored
  * anyway. (It used to be a separate Redis; when that disappeared, sign-up broke
  * with a healthy database.)
  *
- * Any failure reports the limiter as unavailable and account creation is
+ * Any failure reports the limiter as unavailable and the request is
  * refused rather than proceeding unprotected — an identity system should fail
  * closed.
  */
