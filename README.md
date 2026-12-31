@@ -95,11 +95,7 @@ account.harithkavish.com
   │
   ├── Account Backend              Next.js Server Actions
   │
-  ├── PostgreSQL                   accounts only
-  │
-  └── Upstash Redis
-          │
-          └── Account creation rate limiting
+  └── PostgreSQL                   accounts, and the sign-up rate limit
 ```
 
 There is no separate backend service. The "backend" is Next.js Server Actions
@@ -127,8 +123,9 @@ through the `pg` driver, so moving is two connection strings and a copy:
 
 The next home is a Supabase project that holds accounts and nothing else, reached
 directly rather than through Vercel's integration. The app has its own role there;
-Supabase's public API roles can reach none of the tables. Until the switch,
-production is still on Neon as described below.
+Supabase's public API roles can reach none of the tables. Production
+switched to it on 31 December 2026; the Neon branches below hold the accounts made
+before that until they are copied over.
 
 ### Neon branches — development vs production
 
@@ -159,22 +156,6 @@ before and after a dev signup test.
 Run `npm run env:check` to confirm which branch you are pointed at, and
 `npm run db:schema` to print a database's structure and row counts.
 
-### Redis environments
-
-The Upstash free tier permits a single database, so development and production
-**share one Redis instance**, separated by key namespace:
-
-| Environment | Key prefix |
-| --- | --- |
-| Production | `account:signup:prod` |
-| Vercel preview | `account:signup:preview` |
-| Local development | `account:signup:dev` |
-
-This stops development traffic consuming production's rate-limit budget. It is
-namespace isolation, not instance isolation — the two environments still share
-one credential. A separate production instance would be stronger and requires a
-paid Upstash plan.
-
 ### Module layout
 
 ```
@@ -191,7 +172,7 @@ lib/
   account/
     service.ts          createAccount(), isUserIdAvailable()
     password.ts         Argon2id hashing and verification
-    rate-limit.ts       Upstash-backed limiter
+    rate-limit.ts       Sign-up limiter, counted in PostgreSQL
     validation.ts       Shared rules; authoritative on the server
     types.ts            Domain types
   env.ts                Environment contract and validation (no file loading)
@@ -511,7 +492,7 @@ Implemented and verified in this repository:
   what holds under concurrent signups, and `23505` is handled.
 - **Server-side validation** is authoritative; the client copy exists for speed
   of feedback only.
-- **Account creation rate limiting** backed by Upstash Redis — see below.
+- **Account creation rate limiting**, counted in the database — see below.
 - **CSRF protection** for account creation via Next.js Server Actions, which
   verify the request Origin.
 - **Audit trail** in `account_events`, carrying no credential material.
@@ -542,21 +523,19 @@ Known limitations, stated deliberately:
 
 Account creation is rate limited to protect against automated abuse.
 
-- **Store:** Upstash Redis, accessed over its REST API.
-- **Algorithm:** sliding window, via `@upstash/ratelimit`.
+- **Store:** the `signup_limits` table in the account database, so the limit
+  needs no service that can disappear on its own.
+- **Algorithm:** a fixed window, counted in one atomic statement.
 - **Limit:** 5 account-creation attempts per 10 minutes.
-- **Key:** derived from the client IP taken from `x-forwarded-for` (leftmost
-  entry) or `x-real-ip`. The value is used only as a counter key and is never
-  stored in the database.
-- **Key prefix:** `account:signup`.
+- **Key:** a hash of the environment and the client IP (leftmost
+  `x-forwarded-for` entry, or `x-real-ip`), keyed with the database connection
+  string. The address itself is never stored, and the table alone cannot give it
+  back. Rows are removed by the next attempt after their window ends.
 - **Ordering:** the limit is checked *before* password hashing, so the
   deliberately expensive Argon2 step cannot itself be used as a denial of
   service.
-- **Failure mode: closed.** If the Upstash environment variables are absent, the
-  limiter reports itself unavailable and account creation is **refused** rather
-  than proceeding unprotected.
-
-Redis is used for counters only. No account data is stored there.
+- **Failure mode: closed.** If the count cannot be made, account creation is
+  **refused** with a message rather than proceeding unprotected.
 
 ---
 
@@ -574,7 +553,6 @@ Read from `package.json` and project configuration.
 | Database driver | `pg` |
 | ORM / migrations | `drizzle-orm` 0.45, `drizzle-kit` 0.31 |
 | Password hashing | `@node-rs/argon2` 2.0 |
-| Rate limiting | `@upstash/ratelimit` 2.0 with `@upstash/redis` 1.38 |
 | Server boundary | `server-only` |
 | Linting | ESLint 9 with `eslint-config-next` |
 | Env loading | `@next/env` — Next's own loader, shared by app and CLI |
@@ -634,7 +612,7 @@ npm run db:schema       # print tables, enums, indexes, constraints, row counts
 ```
 
 The production build requires **no** credentials — nothing connects to the
-database or Redis at build time. CI enforces this.
+database at build time. CI enforces this.
 
 ### Verification script
 
@@ -672,9 +650,6 @@ NEXT_PUBLIC_SITE_URL=https://account.harithkavish.com
 
 DATABASE_URL=postgresql://<user>:<password>@<host>:6543/<database>
 DATABASE_URL_UNPOOLED=postgresql://<user>:<password>@<host>:5432/<database>
-
-UPSTASH_REDIS_REST_URL=https://<id>.upstash.io
-UPSTASH_REDIS_REST_TOKEN=<token>
 ```
 
 | Variable | Used by | Notes |
@@ -682,8 +657,6 @@ UPSTASH_REDIS_REST_TOKEN=<token>
 | `NEXT_PUBLIC_SITE_URL` | Metadata | Public; safe to expose |
 | `DATABASE_URL` | Running application | **Pooled** connection (port 6543, or a `-pooler` host on Neon) |
 | `DATABASE_URL_UNPOOLED` | Migrations, verification script | **Direct** connection |
-| `UPSTASH_REDIS_REST_URL` | Rate limiter | Signup fails closed without it |
-| `UPSTASH_REDIS_REST_TOKEN` | Rate limiter | Secret |
 
 ### Environment loading — one loader, one contract
 
@@ -725,9 +698,8 @@ through the pooler.
 npm run env:check
 ```
 
-Prints the env files that were loaded, the database both URLs address, and
-whether Upstash is configured — hosts and database names only, never
-credentials. `db:migrate` and `verify:signup` print the same target line, so any
+Prints the env files that were loaded and the database both URLs address —
+hosts and database names only, never credentials. `db:migrate` and `verify:signup` print the same target line, so any
 disagreement is visible immediately.
 
 On a deployed host there are no env files; values come from the platform's
@@ -779,7 +751,7 @@ production is.
 | --- | --- | --- |
 | Local development | Neon `dev` branch | Working |
 | Staging | — | Does not exist |
-| Production | Neon `production` branch | See deployment status above |
+| Production | Supabase project `harithkavish-account` | See deployment status above |
 
 ---
 
@@ -794,7 +766,7 @@ production is.
 - Argon2id password hashing
 - Server-side validation
 - Database-enforced `user_id` uniqueness
-- Account creation rate limiting via Upstash Redis
+- Account creation rate limiting
 - `account_created` audit event
 - Account lifecycle data model, including deletion state columns
 - Management UI structure for profile, security and deletion

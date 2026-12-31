@@ -525,3 +525,20 @@ export const oauthTokens = pgTable(
 
 export type OauthCodeRow = typeof oauthCodes.$inferSelect;
 export type OauthTokenRow = typeof oauthTokens.$inferSelect;
+
+/**
+ * How many times a visitor has tried to create an account in the current
+ * window. Short-lived counters, not account data: `lib/account/rate-limit.ts`
+ * removes them once the window has passed, and they are not copied when the
+ * database moves.
+ */
+export const signupLimits = pgTable(
+  'signup_limits',
+  {
+    /** Keyed hash of the visitor's address. Never the address itself. */
+    key: text('key').primaryKey(),
+    attempts: integer('attempts').notNull(),
+    resetsAt: timestamp('resets_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('signup_limits_resets_at_idx').on(table.resetsAt)],
+);

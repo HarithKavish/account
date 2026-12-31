@@ -76,8 +76,17 @@ export function SignupForm() {
     Object.entries(input).forEach(([key, value]) => formData.append(key, value));
 
     setPending(true);
-    const result = await createAccountAction(formData);
-    setPending(false);
+    let result;
+    try {
+      result = await createAccountAction(formData);
+    } catch {
+      // The request never got an answer. Whether the account exists is unknown,
+      // but trying again is safe: a user ID can only be taken once.
+      setFormError('Something went wrong on our side. Please try again.');
+      return;
+    } finally {
+      setPending(false);
+    }
 
     if (result.status === 'success') {
       // Clear the passwords from component state the moment they are no longer

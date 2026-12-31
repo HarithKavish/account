@@ -19,7 +19,7 @@ export const metadata: Metadata = {
  */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="30 August 2026">
+    <LegalPage title="Privacy" updated="31 December 2026">
       <p>
         A HarithKavish Account is the identity used across harithkavish.com and its services. This
         page describes what that account stores. It covers the account itself — not what any
@@ -204,16 +204,21 @@ export default function PrivacyPage() {
 
       <h2>Your IP address</h2>
       <p>
-        Sign-in and sign-up attempts are rate-limited to five per ten minutes. Your IP address is
-        used as the bucket key for that limit and is <strong>never written to the database</strong>.
+        Sign-up attempts are limited to five per ten minutes. To count them, the database holds a
+        scrambled form of your IP address, made with a secret key that is not in the database. The
+        address itself is <strong>never written there</strong>, the scrambled form is linked to no
+        account, and it is removed by the first sign-up attempt after your ten minutes are over.
         Our hosting provider keeps its own request logs, as any web host does.
       </p>
 
       <h2>Who else is involved</h2>
       <ul>
         <li><strong>Vercel</strong> — hosting.</li>
-        <li><strong>Neon</strong> — the database.</li>
-        <li><strong>Upstash</strong> — the rate-limit counter.</li>
+        <li><strong>Supabase</strong> — the database.</li>
+        <li>
+          <strong>Neon</strong> — the database until 31 December 2026. It still holds the accounts
+          made before then.
+        </li>
         <li>
           <strong>Google</strong> — only if you choose to sign in with or connect it.
         </li>
