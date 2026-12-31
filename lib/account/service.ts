@@ -34,8 +34,12 @@ function toProfile(row: typeof schema.users.$inferSelect): AccountProfile {
   };
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === UNIQUE_VIOLATION;
+/** Postgres' own error code. Drizzle wraps the driver's error, so it may sit one level down. */
+function databaseErrorCode(error: unknown): string | null {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if ('code' in current && typeof current.code === 'string') return current.code;
+  }
+  return null;
 }
 
 const takenError = (userId: string): Result<never> => ({
@@ -147,14 +151,15 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
   } catch (error) {
     // The unique index is the real guarantee; this catches the race the
     // pre-check cannot.
-    if (isUniqueViolation(error)) {
+    if (databaseErrorCode(error) === UNIQUE_VIOLATION) {
       return takenError(userId);
     }
 
-    // Log the failure without the input: it contains a plaintext password.
+    // Log the failure without its message: a failed query quotes its values, and
+    // those include the email address and the password hash.
     console.error('[account] createAccount failed', {
       name: error instanceof Error ? error.name : 'unknown',
-      message: error instanceof Error ? error.message : String(error),
+      code: databaseErrorCode(error),
     });
 
     return {

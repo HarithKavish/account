@@ -31,7 +31,7 @@ try {
   console.log(`  host      ${pooled.host}`);
   console.log(`  database  ${pooled.database}`);
   console.log(`  user      ${pooled.user}`);
-  console.log(`  pooled    ${db.url.includes('-pooler') ? 'yes' : 'NO — expected a -pooler host for the app'}`);
+  console.log(`  pooled    ${pooled.pooled ? 'yes' : 'NO — expected the pooled connection for the app'}`);
   console.log(`  direct    ${direct.pooled ? 'NO — direct URL points at the pooler' : 'yes'}`);
   console.log('  ✓ pooled and direct URLs address the same database');
 } catch (error) {

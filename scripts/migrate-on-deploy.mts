@@ -12,12 +12,10 @@
  * It runs BEFORE the build, so a migration that fails takes the deploy with it
  * rather than publishing code whose tables do not exist.
  */
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
-import { migrate } from 'drizzle-orm/neon-serverless/migrator';
-import ws from 'ws';
-
-neonConfig.webSocketConstructor = ws;
+import { Pool } from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { connectionConfig } from '../lib/db/connection';
 
 const env = process.env.VERCEL_ENV;
 
@@ -54,7 +52,7 @@ const target = (() => {
 
 console.log(`[migrate] target: ${target}`);
 
-const pool = new Pool({ connectionString: url });
+const pool = new Pool(connectionConfig(url));
 
 try {
   await migrate(drizzle(pool), { migrationsFolder: './drizzle' });

@@ -7,12 +7,10 @@
  * Prints structure only — never rows, never credentials.
  */
 
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import ws from 'ws';
+import { Pool } from 'pg';
+import { connectionConfig } from '../lib/db/connection';
 import { inspectTarget } from '../lib/env';
 import { loadDatabaseUrlForCli } from '../lib/env-cli';
-
-neonConfig.webSocketConstructor = ws;
 
 const explicit = process.argv[2];
 const url = explicit ?? loadDatabaseUrlForCli().unpooledUrl;
@@ -22,7 +20,7 @@ console.log(`host      ${target.host}`);
 console.log(`database  ${target.database}`);
 console.log(`user      ${target.user}\n`);
 
-const pool = new Pool({ connectionString: url });
+const pool = new Pool(connectionConfig(url));
 
 try {
   const tables = await pool.query<{ table_name: string }>(
