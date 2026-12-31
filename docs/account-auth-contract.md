@@ -230,7 +230,7 @@ production database.
 - Database-enforced uniqueness on the public user ID
 - Internal UUID distinct from the public user ID
 - Append-only audit trail
-- Account-creation rate limiting (Upstash Redis)
+- Account-creation rate limiting (PostgreSQL)
 - Deployed on Vercel, Node 22.x, serving `account.harithkavish.com`
 
 ### Schema
