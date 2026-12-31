@@ -11,6 +11,13 @@ export const metadata: Metadata = {
 /** Reads cookies and writes sessions, so it is never prerendered. */
 export const dynamic = 'force-dynamic';
 
+const ERRORS: Record<string, string> = {
+  google_unavailable:
+    'Signing in with Google is not available right now. Use your user ID and password.',
+  invitation_required:
+    'There is no HarithKavish Account for that Google account, and new accounts are by invitation only. If you have an invitation, open its link again and choose Google there; it may have expired. If you already have an account, sign in with your user ID or passkey.',
+};
+
 export default async function LoginPage({
   searchParams,
 }: {
@@ -22,9 +29,7 @@ export default async function LoginPage({
     <AppShell centered>
       {params.error ? (
         <p role="alert" className="form-error">
-          {params.error === 'google_unavailable'
-            ? 'Signing in with Google is not available right now. Use your user ID and password.'
-            : 'That sign-in did not complete. Please try again.'}
+          {ERRORS[params.error] ?? 'That sign-in did not complete. Please try again.'}
         </p>
       ) : null}
       <LoginForm next={params.next} googleAvailable={hasGoogleEnv()} />

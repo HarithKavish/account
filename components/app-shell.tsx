@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { site } from '@/lib/config/site';
 import { Brand } from './brand';
 import { ThemeToggle } from './theme-toggle';
@@ -29,9 +28,6 @@ export function AppShell({
             <Brand href="/" />
             <div className="site-header__actions">
               <ThemeToggle />
-              <Link className="site-nav__link" href="/create_account">
-                Create account
-              </Link>
             </div>
           </div>
         </header>

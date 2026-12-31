@@ -35,6 +35,7 @@ export async function createAccountAction(formData: FormData): Promise<SignupSta
     userId: value('userId'),
     password: value('password'),
     confirmPassword: value('confirmPassword'),
+    invite: value('invite'),
   });
 
   if (!result.ok) {

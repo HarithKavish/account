@@ -13,9 +13,9 @@ import { publishDisplayUser } from '@/lib/auth/ecosystem-cookie';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Every failure lands here. The reason is never in the URL. */
-function refuse(origin: string) {
-  return NextResponse.redirect(`${origin}/login?error=sign_in_failed`);
+/** Every failure lands here. The reason is not in the URL, except the one the person can act on. */
+function refuse(origin: string, error = 'sign_in_failed') {
+  return NextResponse.redirect(`${origin}/login?error=${error}`);
 }
 
 /**
@@ -76,8 +76,10 @@ export async function GET(request: Request) {
     );
   }
 
-  const resolved = await resolveFederatedIdentity(identity);
-  if (!resolved.ok) return refuse(origin);
+  const resolved = await resolveFederatedIdentity(identity, flow.invite);
+  if (!resolved.ok) {
+    return refuse(origin, resolved.error.code === 'invitation_required' ? 'invitation_required' : undefined);
+  }
 
   const { profile, created } = resolved.data;
   await createSession(profile.id, request.headers.get('user-agent'));

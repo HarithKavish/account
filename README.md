@@ -161,16 +161,18 @@ Run `npm run env:check` to confirm which branch you are pointed at, and
 ```
 app/
   page.tsx              Entry point
-  signup/
+  create_account/       Opens only with an invitation
     page.tsx            Dynamic route (must not be prerendered)
     signup-form.tsx     Client component
     actions.ts          'use server' — account creation entry point
+  invites/              Making and cancelling invitations, owner only
   account/, settings/, security/, delete/    Management UI
 components/
   pending-auth.tsx      The Account/Auth boundary, made visible in the UI
 lib/
   account/
     service.ts          createAccount(), isUserIdAvailable()
+    invites.ts          Making, spending and listing invitations
     password.ts         Argon2id hashing and verification
     rate-limit.ts       Sign-up limiter, counted in PostgreSQL
     validation.ts       Shared rules; authoritative on the server
@@ -185,6 +187,7 @@ drizzle/                Generated SQL migrations
 scripts/
   env-check.mts         Reports the resolved environment
   verify-signup.mts     Verification against the real database
+  verify-invites.mts    No invitation, no account: against a local database
 ```
 
 `lib/db/client.ts`, `lib/account/password.ts` and `lib/account/rate-limit.ts`
@@ -252,6 +255,17 @@ The FK is nullable with `ON DELETE SET NULL` so deleting an account does not
 remove its audit trail, while the trail retains no copy of the identity.
 **No credential material is ever written to `metadata`.**
 
+### `invites`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `uuid` PK | `gen_random_uuid()` |
+| `token_hash` | `text` NOT NULL | SHA-256 of the link's token, **unique** |
+| `note` | `text` NOT NULL | Who the owner made it for |
+| `created_at`, `expires_at` | `timestamptz` NOT NULL | Seven days apart |
+| `used_at` | `timestamptz` NULL | Set once, when an account is created |
+| `used_by` | `uuid` NULL | FK → `users.id`, **ON DELETE CASCADE**: the note names a person, so it goes with their account |
+
 ### Tables that intentionally do not exist
 
 - **No session table.** Sessions belong to the Auth Platform.
@@ -263,6 +277,19 @@ remove its audit trail, while the trail retains no copy of the identity.
 ## Account creation
 
 The only fully implemented lifecycle operation. It writes to the real database.
+
+**By invitation only.** The owner makes a link at `/invites`; it creates one
+account, by password or with Google, and stops working after that or after seven
+days. Signing in, and connecting a provider to an account that already exists,
+never needs one.
+
+- Only a hash of the link is stored, so it is shown once.
+- It is spent by one conditional `UPDATE` in the transaction that creates the
+  account. Two people on one link cannot both get in, and a sign-up that fails
+  leaves the link usable.
+- The owner is whoever `lib/admin/owner.ts` says it is, which takes an address
+  proved through Google. Until the owner has signed in that way, nobody can make
+  an invitation and sign-up is closed.
 
 ```
 First name
@@ -279,11 +306,13 @@ Server-side validation            authoritative
        ↓
 Rate limit check                  before hashing, so Argon2 is not itself the DoS
        ↓
+Invitation check                  no invitation, no password hash
+       ↓
 User ID uniqueness check          friendly message; not relied on for correctness
        ↓
 Argon2id password hashing
        ↓
-PostgreSQL persistence            user + event written in one transaction
+PostgreSQL persistence            user + event + spent invitation, one transaction
        ↓
 account_created audit event
        ↓
@@ -511,8 +540,9 @@ Known limitations, stated deliberately:
 
 - **No Content-Security-Policy yet.** It needs a nonce for the inline theme
   script.
-- **Signup reveals whether a user ID is taken.** Unavoidable on a form that must
-  let the user choose a free identifier.
+- **Signup reveals whether a user ID is taken**, to someone holding an
+  invitation. Unavoidable on a form that must let the user choose a free
+  identifier.
 - **HTTPS in production is not yet provided by this application's own
   deployment**, because the application is not deployed. See
   [Deployment](#deployment).
@@ -631,6 +661,9 @@ PostgreSQL itself rejects a duplicate `user_id`.
 
 The script is read-only apart from one duplicate-insert test, which runs inside
 a transaction that is rolled back.
+
+`npm run verify:invites` runs the invitation code against a **local** database
+with the migrations applied, and refuses any other, because it creates accounts.
 
 ### Continuous integration
 
@@ -767,6 +800,7 @@ production is.
 - Server-side validation
 - Database-enforced `user_id` uniqueness
 - Account creation rate limiting
+- Accounts by invitation only
 - `account_created` audit event
 - Account lifecycle data model, including deletion state columns
 - Management UI structure for profile, security and deletion
@@ -797,7 +831,9 @@ integration work.
 | Route | Rendering | State |
 | --- | --- | --- |
 | `/` | Static | Implemented |
-| `/signup` | Dynamic | **Implemented — writes to the database** |
+| `/create_account` | Dynamic | **Implemented — writes to the database**, with an invitation |
+| `/signup` | Static | Redirects to `/create_account` |
+| `/invites` | Dynamic | **Implemented** — making and cancelling invitations, owner only |
 | `/account` | Static | Management overview; pending Auth integration |
 | `/settings` | Static | Profile; pending Auth integration |
 | `/security` | Static | Password, passkeys, sessions; pending Auth integration |

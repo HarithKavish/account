@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { authorizeUrl, beginFlow } from '@/lib/auth/google';
+import { readInviteToken } from '@/lib/account/invites';
 import { hasGoogleEnv } from '@/lib/env';
 import { redirectUri, setFlowCookie } from '@/lib/auth/flow';
 import { getSessionUser } from '@/lib/auth/session';
@@ -58,7 +59,7 @@ export async function GET(request: Request) {
   }
 
   const secrets = beginFlow();
-  await setFlowCookie(secrets, next, linking ? 'link' : 'sign-in', 'google');
+  await setFlowCookie(secrets, next, linking ? 'link' : 'sign-in', 'google', readInviteToken(url.searchParams.get('invite')));
 
   return NextResponse.redirect(authorizeUrl(secrets, redirectUri()));
 }

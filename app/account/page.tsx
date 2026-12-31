@@ -8,6 +8,7 @@ import { SignInUnavailable } from '@/components/sign-in-unavailable';
 import { LockoutWarning } from '@/components/lockout-warning';
 import { hasPassword } from '@/lib/account/manage';
 import { resolvePicture } from '@/lib/account/connections';
+import { resolveOwner } from '@/lib/admin/owner';
 import { requireAccount } from '@/lib/auth/require';
 
 export const metadata: Metadata = { title: 'Account' };
@@ -28,9 +29,10 @@ export default async function AccountOverviewPage() {
   }
 
   const name = `${account.firstName} ${account.lastName}`.trim();
-  const [picture, withPassword] = await Promise.all([
+  const [picture, withPassword, viewer] = await Promise.all([
     resolvePicture(account.id),
     hasPassword(account.id),
+    resolveOwner(),
   ]);
 
   return (
@@ -93,6 +95,17 @@ export default async function AccountOverviewPage() {
                 </Link>
               </span>
             </div>
+            {viewer.state === 'owner' ? (
+              <div className="row">
+                <span className="row__label">Invitations</span>
+                <span className="row__value">Let someone create an account</span>
+                <span className="row__trailing">
+                  <Link className="row__action" href="/invites">
+                    Open
+                  </Link>
+                </span>
+              </div>
+            ) : null}
             <div className="row">
               <span className="row__label">Delete account</span>
               <span className="row__value">Permanently remove your account</span>

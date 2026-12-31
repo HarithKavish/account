@@ -542,3 +542,25 @@ export const signupLimits = pgTable(
   },
   (table) => [index('signup_limits_resets_at_idx').on(table.resetsAt)],
 );
+
+/**
+ * One-time invitations. An account can only be created by spending one:
+ * `lib/account/invites.ts`. They live a week and are not copied when the
+ * database moves.
+ */
+export const invites = pgTable(
+  'invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** SHA-256 of the token in the link. The token itself is never stored. */
+    tokenHash: text('token_hash').notNull(),
+    /** Who the owner said it is for. Shown only to the owner. */
+    note: text('note').notNull(),
+
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    usedBy: uuid('used_by').references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (table) => [uniqueIndex('invites_token_hash_unique').on(table.tokenHash)],
+);

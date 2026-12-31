@@ -12,9 +12,9 @@ const initial: LoginState = { error: null };
  * The ecosystem's front door.
  *
  * Order is deliberate. A HarithKavish account is the identity, so the form for
- * one comes first. Creating an account is the next thing someone without one
- * needs. Google is last, and it is a way of proving a HarithKavish account
- * rather than an alternative to having one — which is why every surface sends
+ * one comes first. Creating an account is not offered: that starts from an
+ * invitation link. Google is last, and it is a way of proving a HarithKavish
+ * account rather than an alternative to having one — which is why every surface sends
  * people here rather than to Google directly.
  */
 export function LoginForm({
@@ -34,10 +34,6 @@ export function LoginForm({
 
   const withNext = (path: string) =>
     next ? `${path}?next=${encodeURIComponent(next)}` : path;
-
-  /* Creating an account is the account host's job, and this page is served on
-     the auth host. An absolute address means the link is right from either. */
-  const createAccountUrl = withNext('https://account.harithkavish.com/create_account');
 
   return (
     <div className="stack" style={{ maxWidth: '26rem', width: '100%' }}>
@@ -83,8 +79,7 @@ export function LoginForm({
       </form>
 
       <p className="subtitle" style={{ textAlign: 'center' }}>
-        New user?{' '}
-        <a href={createAccountUrl}>Create account</a>
+        New accounts are by invitation only.
       </p>
 
       <div className="login-divider" role="separator">

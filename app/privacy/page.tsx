@@ -59,6 +59,10 @@ export default function PrivacyPage() {
           password changed, a provider connected. Timestamps and event types, with no copy of what
           changed.
         </li>
+        <li>
+          <strong>The invitation you joined with</strong>: a short note the owner wrote to remember
+          who it was for, and when it was used.
+        </li>
       </ul>
 
       <h2>If you connect a provider</h2>

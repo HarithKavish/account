@@ -48,7 +48,7 @@ function Created({ account }: { account: SignupSuccess }) {
   );
 }
 
-export function SignupForm() {
+export function SignupForm({ invite, googleUrl }: { invite: string; googleUrl: string | null }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -65,7 +65,7 @@ export function SignupForm() {
     event.preventDefault();
     setFormError(null);
 
-    const input = { firstName, lastName, email, userId, password, confirmPassword };
+    const input = { firstName, lastName, email, userId, password, confirmPassword, invite };
 
     // Fast feedback only. The server runs the same rules authoritatively.
     const errors = validateCreateAccount(input);
@@ -212,6 +212,17 @@ export function SignupForm() {
             </SubmitButton>
           </div>
         </form>
+
+        {googleUrl ? (
+          <>
+            <div className="login-divider" role="separator">
+              <span>or</span>
+            </div>
+            <a className="button button--secondary button--full" href={googleUrl}>
+              Create it with Google
+            </a>
+          </>
+        ) : null}
 
         <p className="auth-card__footer">
           Signing in happens at {authPlatform.domain}, not here.

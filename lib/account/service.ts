@@ -2,6 +2,7 @@ import 'server-only';
 
 import { eq } from 'drizzle-orm';
 import { getDb, schema } from '@/lib/db/client';
+import { InviteUnusableError, isInviteOpen, readInviteToken, spendInvite } from './invites';
 import { hashPassword } from './password';
 import { checkSignupRateLimit } from './rate-limit';
 import type { AccountProfile, CreateAccountInput, Result } from './types';
@@ -50,6 +51,14 @@ const takenError = (userId: string): Result<never> => ({
     field: 'userId',
   },
 });
+
+const inviteError: Result<never> = {
+  ok: false,
+  error: {
+    code: 'invitation_required',
+    message: 'This invitation has been used or has expired. Ask for a new one.',
+  },
+};
 
 /**
  * Is this user ID free? Advisory only — the unique index is what actually
@@ -112,7 +121,12 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
   try {
     const db = getDb();
 
-    // 3. Friendly pre-check so the common case gets a clear message rather than
+    // 3. No invitation, no account. Checked here so nobody without one costs a
+    //    password hash; spending it below is what actually decides.
+    const invite = readInviteToken(input.invite);
+    if (!invite || !(await isInviteOpen(invite))) return inviteError;
+
+    // 4. Friendly pre-check so the common case gets a clear message rather than
     //    a constraint error. Not relied upon for correctness.
     if (!(await isUserIdAvailable(userId))) {
       return takenError(userId);
@@ -120,9 +134,9 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
 
     const passwordHash = await hashPassword(input.password);
 
-    // 4. The account and its creation event are written together: an account
-    //    with no audit trail, or an event for an account that failed to insert,
-    //    would both be wrong.
+    // 5. The account, its creation event and the spent invitation are written
+    //    together: an account with no audit trail, or an invitation used up by an
+    //    account that failed to insert, would both be wrong.
     const created = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(schema.users)
@@ -144,11 +158,15 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
         metadata: { source: 'account_platform_signup' },
       });
 
+      await spendInvite(tx, invite, row.id);
+
       return row;
     });
 
     return { ok: true, data: toProfile(created) };
   } catch (error) {
+    if (error instanceof InviteUnusableError) return inviteError;
+
     // The unique index is the real guarantee; this catches the race the
     // pre-check cannot.
     if (databaseErrorCode(error) === UNIQUE_VIOLATION) {

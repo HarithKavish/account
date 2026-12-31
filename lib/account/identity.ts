@@ -6,6 +6,7 @@ import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 
 import { getDb, schema } from '@/lib/db/client';
 import { generateRecoveryCodes, normalizeRecoveryCode, recoveryCodeMatches } from './recovery';
+import { InviteUnusableError, readInviteToken, spendInvite } from './invites';
 import { hashPassword, verifyPassword } from './password';
 import type { AccountProfile, ResolvedIdentity, Result, VerifiedProviderIdentity } from './types';
 
@@ -51,6 +52,11 @@ function toProfile(row: typeof schema.users.$inferSelect): AccountProfile {
   };
 }
 
+const inviteError: Result<never> = {
+  ok: false,
+  error: { code: 'invitation_required', message: 'A new account needs an invitation.' },
+};
+
 /** A provider gives one display name; the account stores two. */
 function splitName(name: string | null, email: string | null): { first: string; last: string } {
   const source = (name ?? '').trim();
@@ -66,7 +72,8 @@ function splitName(name: string | null, email: string | null): { first: string; 
 
 /**
  * §5.10 — exchange a verified provider subject for the account it belongs to,
- * creating one if the subject is new.
+ * creating one if the subject is new and `inviteToken` is an invitation that
+ * still works. Someone who already has an account never needs one.
  *
  * Idempotent on `(issuer, subject)`: a repeat returns the same account and
  * creates nothing.
@@ -77,6 +84,7 @@ function splitName(name: string | null, email: string | null): { first: string; 
  */
 export async function resolveFederatedIdentity(
   identity: VerifiedProviderIdentity,
+  inviteToken: string | null = null,
 ): Promise<Result<ResolvedIdentity>> {
   const db = getDb();
 
@@ -164,50 +172,59 @@ export async function resolveFederatedIdentity(
       }
     }
 
-    // Nobody we know. Create the account and the link together — the account is
-    // what the identity *is* (V24), and the link is only how they reached it.
+    // Nobody we know, so this would be a new account: by invitation only.
+    const invite = readInviteToken(inviteToken);
+    if (!invite) return inviteError;
+
+    // Create the account and the link together — the account is what the identity
+    // *is* (V24), and the link is only how they reached it. One transaction, with
+    // the invitation spent in it.
     const { first, last } = splitName(identity.name, identity.email);
 
-    const inserted = await db
-      .insert(schema.users)
-      .values({
-        // Neither credential column is written: no password, and no chosen
-        // public identifier (§6.4). Nothing is invented on their behalf.
-        firstName: first,
-        lastName: last,
-        /*
-         * The provider proved this address, so it is stored as proved. That is
-         * what lets the same person be recognised later when they arrive through
-         * a different provider.
-         */
-        email: identity.emailVerified && identity.email ? identity.email.trim().toLowerCase() : null,
-        emailVerifiedAt: identity.emailVerified && identity.email ? new Date() : null,
-        /*
-         * An account born from a provider shows that provider's picture. It is
-         * the only one it has, and a placeholder would be a worse likeness of
-         * someone who already has one.
-         */
-        pictureSource: identity.picture ? 'google' : 'none',
-      })
-      .returning();
+    const user = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(schema.users)
+        .values({
+          // Neither credential column is written: no password, and no chosen
+          // public identifier (§6.4). Nothing is invented on their behalf.
+          firstName: first,
+          lastName: last,
+          /*
+           * The provider proved this address, so it is stored as proved. That is
+           * what lets the same person be recognised later when they arrive through
+           * a different provider.
+           */
+          email: identity.emailVerified && identity.email ? identity.email.trim().toLowerCase() : null,
+          emailVerifiedAt: identity.emailVerified && identity.email ? new Date() : null,
+          /*
+           * An account born from a provider shows that provider's picture. It is
+           * the only one it has, and a placeholder would be a worse likeness of
+           * someone who already has one.
+           */
+          pictureSource: identity.picture ? 'google' : 'none',
+        })
+        .returning();
 
-    const user = inserted[0];
+      await tx.insert(schema.userIdentities).values({
+        userId: row.id,
+        issuer: identity.issuer,
+        subject: identity.subject,
+        emailAtLink: identity.emailVerified ? identity.email : null,
+        pictureUrl: identity.picture,
+      });
 
-    await db.insert(schema.userIdentities).values({
-      userId: user.id,
-      issuer: identity.issuer,
-      subject: identity.subject,
-      emailAtLink: identity.emailVerified ? identity.email : null,
-      pictureUrl: identity.picture,
+      await tx.insert(schema.accountEvents).values([
+        { userId: row.id, type: 'account_created', metadata: { via: 'federated' } },
+        { userId: row.id, type: 'identity_linked', metadata: { issuer: identity.issuer } },
+      ]);
+
+      await spendInvite(tx, invite, row.id);
+      return row;
     });
 
-    await db.insert(schema.accountEvents).values([
-      { userId: user.id, type: 'account_created', metadata: { via: 'federated' } },
-      { userId: user.id, type: 'identity_linked', metadata: { issuer: identity.issuer } },
-    ]);
-
     return { ok: true, data: { profile: toProfile(user), created: true } };
-  } catch {
+  } catch (error) {
+    if (error instanceof InviteUnusableError) return inviteError;
     return {
       ok: false,
       error: { code: 'database_unavailable', message: 'Could not reach the account store.' },
