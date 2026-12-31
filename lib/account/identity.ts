@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 
 import { getDb, schema } from '@/lib/db/client';
+import { isApproved } from './approved';
 import { generateRecoveryCodes, normalizeRecoveryCode, recoveryCodeMatches } from './recovery';
 import { hashPassword, verifyPassword } from './password';
 import type { AccountProfile, ResolvedIdentity, Result, VerifiedProviderIdentity } from './types';
@@ -66,7 +67,7 @@ function splitName(name: string | null, email: string | null): { first: string; 
 
 /**
  * §5.10 — exchange a verified provider subject for the account it belongs to,
- * creating one if the subject is new.
+ * creating one if the subject is new and the owner has approved the address.
  *
  * Idempotent on `(issuer, subject)`: a repeat returns the same account and
  * creates nothing.
@@ -164,7 +165,16 @@ export async function resolveFederatedIdentity(
       }
     }
 
-    // Nobody we know. Create the account and the link together — the account is
+    // Nobody we know, so this would be a new account. The provider has to have
+    // proved an address, and the owner has to have approved it.
+    if (!identity.emailVerified || !identity.email || !(await isApproved(identity.email))) {
+      return {
+        ok: false,
+        error: { code: 'not_approved', message: 'This address is not approved for a new account.' },
+      };
+    }
+
+    // Create the account and the link together — the account is
     // what the identity *is* (V24), and the link is only how they reached it.
     const { first, last } = splitName(identity.name, identity.email);
 

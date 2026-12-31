@@ -71,6 +71,13 @@
       "when": 1798732137008,
       "tag": "0009_signup_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798745362254,
+      "tag": "0010_approved_emails",
+      "breakpoints": true
     }
   ]
 }

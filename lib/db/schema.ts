@@ -542,3 +542,13 @@ export const signupLimits = pgTable(
   },
   (table) => [index('signup_limits_resets_at_idx').on(table.resetsAt)],
 );
+
+/**
+ * The addresses the owner lets create an account. `lib/account/approved.ts`
+ * reads it when an account is about to be created, and at no other time.
+ */
+export const approvedEmails = pgTable('approved_emails', {
+  /** Lowercased, like `users.email`. */
+  email: text('email').primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
