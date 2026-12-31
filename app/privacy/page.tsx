@@ -102,7 +102,9 @@ export default function PrivacyPage() {
       </p>
       <p>
         A provider&rsquo;s picture is shown only if you choose it. The default is a placeholder, and
-        you can return to it at any time.
+        you can return to it at any time. Sites and apps you sign in to receive an address on this
+        service that leads to the picture you have chosen, so changing it here changes it there. The
+        address contains your account&rsquo;s identifier, and anyone who has it can see that picture.
       </p>
 
       <h3>Gravatar in particular</h3>

@@ -1,6 +1,10 @@
 import 'server-only';
 
+import { eq } from 'drizzle-orm';
 import { cookies } from 'next/headers';
+
+import { pictureAddress } from '@/lib/account/connections';
+import { getDb, schema } from '@/lib/db/client';
 
 /**
  * The ecosystem's shared display cookie.
@@ -56,6 +60,41 @@ export async function publishDisplayUser(user: DisplayUser, host: string): Promi
     httpOnly: false,
     maxAge: TTL_SECONDS,
   });
+}
+
+/**
+ * Bring this browser's copy up to date with the account itself.
+ *
+ * For the moments that are not a fresh sign-in: something was changed here, or
+ * an existing session is vouching for the person to another surface. A change
+ * made on one device reaches the others only through these.
+ */
+export async function refreshDisplayUser(userId: string, host: string): Promise<void> {
+  const [user] = await getDb()
+    .select({ firstName: schema.users.firstName, lastName: schema.users.lastName })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .limit(1);
+  if (!user) return;
+
+  // What only the sign-in knew, kept if this copy is about the same account.
+  let shown: Partial<DisplayUser> = {};
+  try {
+    const copy = JSON.parse((await cookies()).get(COOKIE)?.value ?? '{}');
+    if (String(copy?.picture).includes(`/picture/${userId}?`)) shown = copy;
+  } catch {
+    // Any subdomain can write it, so it may hold anything. Start again.
+  }
+
+  await publishDisplayUser(
+    {
+      name: `${user.firstName} ${user.lastName}`.trim(),
+      email: typeof shown.email === 'string' ? shown.email : null,
+      picture: pictureAddress(userId),
+      provider: shown.provider === 'google' ? 'google' : 'password',
+    },
+    host,
+  );
 }
 
 export async function clearDisplayUser(host: string): Promise<void> {

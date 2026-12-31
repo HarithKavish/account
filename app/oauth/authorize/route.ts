@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 
 import { findClient, redirectAllowed } from '@/lib/oauth/clients';
 import { issueCode } from '@/lib/oauth/store';
+import { refreshDisplayUser } from '@/lib/auth/ecosystem-cookie';
+import { hostOf } from '@/lib/auth/hosts';
 import { getSessionUser } from '@/lib/auth/session';
 
 export const runtime = 'nodejs';
@@ -66,6 +68,8 @@ export async function GET(request: Request) {
     redirectUri: redirectUri as string,
     codeChallenge: challenge,
   });
+
+  await refreshDisplayUser(session.userId, hostOf(request.headers.get('host')));
 
   target.searchParams.set('code', code);
   if (state) target.searchParams.set('state', state);
