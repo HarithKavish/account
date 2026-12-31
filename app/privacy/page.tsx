@@ -59,6 +59,10 @@ export default function PrivacyPage() {
           password changed, a provider connected. Timestamps and event types, with no copy of what
           changed.
         </li>
+        <li>
+          <strong>The approved addresses</strong>: the email addresses the owner lets create an
+          account. Yours can be on it before you join, and stays until the owner removes it.
+        </li>
       </ul>
 
       <h2>If you connect a provider</h2>

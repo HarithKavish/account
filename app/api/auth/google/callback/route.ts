@@ -14,8 +14,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** Every failure lands here. The reason is never in the URL. */
-function refuse(origin: string) {
-  return NextResponse.redirect(`${origin}/login?error=sign_in_failed`);
+function refuse(origin: string, error = 'sign_in_failed') {
+  return NextResponse.redirect(`${origin}/login?error=${error}`);
 }
 
 /**
@@ -77,7 +77,9 @@ export async function GET(request: Request) {
   }
 
   const resolved = await resolveFederatedIdentity(identity);
-  if (!resolved.ok) return refuse(origin);
+  if (!resolved.ok) {
+    return refuse(origin, resolved.error.code === 'not_approved' ? 'not_approved' : undefined);
+  }
 
   const { profile, created } = resolved.data;
   await createSession(profile.id, request.headers.get('user-agent'));

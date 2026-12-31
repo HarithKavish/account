@@ -161,16 +161,18 @@ Run `npm run env:check` to confirm which branch you are pointed at, and
 ```
 app/
   page.tsx              Entry point
-  signup/
+  create_account/
     page.tsx            Dynamic route (must not be prerendered)
     signup-form.tsx     Client component
     actions.ts          'use server' — account creation entry point
+  approved/             Who may create an account; owner only
   account/, settings/, security/, delete/    Management UI
 components/
   pending-auth.tsx      The Account/Auth boundary, made visible in the UI
 lib/
   account/
     service.ts          createAccount(), isUserIdAvailable()
+    approved.ts         The addresses that may create an account
     password.ts         Argon2id hashing and verification
     rate-limit.ts       Sign-up limiter, counted in PostgreSQL
     validation.ts       Shared rules; authoritative on the server
@@ -185,6 +187,7 @@ drizzle/                Generated SQL migrations
 scripts/
   env-check.mts         Reports the resolved environment
   verify-signup.mts     Verification against the real database
+  verify-approved.mts   Who may join; local database only
 ```
 
 `lib/db/client.ts`, `lib/account/password.ts` and `lib/account/rate-limit.ts`
@@ -492,6 +495,8 @@ Implemented and verified in this repository:
   what holds under concurrent signups, and `23505` is handled.
 - **Server-side validation** is authoritative; the client copy exists for speed
   of feedback only.
+- **Accounts only for approved addresses** — see
+  [Who can create an account](#who-can-create-an-account).
 - **Account creation rate limiting**, counted in the database — see below.
 - **CSRF protection** for account creation via Next.js Server Actions, which
   verify the request Origin.
@@ -513,9 +518,39 @@ Known limitations, stated deliberately:
   script.
 - **Signup reveals whether a user ID is taken.** Unavoidable on a form that must
   let the user choose a free identifier.
+- **Signup reveals whether an address is approved, and whether an approved one
+  has an account.** Both at five attempts per ten minutes.
+- **An address typed at signup is not proved.** Somebody who knows an approved
+  address can use it before its owner does. `/approved` marks such an account,
+  and the real owner still gets their own through Google.
 - **HTTPS in production is not yet provided by this application's own
   deployment**, because the application is not deployed. See
   [Deployment](#deployment).
+
+---
+
+## Who can create an account
+
+Only somebody whose email address the owner has approved. The rule lives in
+`lib/account/approved.ts` and is asked when an account is about to be created,
+never when somebody signs in.
+
+- **With Google:** a known Google account signs in, and a proved address that
+  matches an account with a proved address is linked to it, both as before. Only
+  then would an account be created, and that needs an approved address which
+  Google has proved.
+- **With the form:** the address must be approved and must not already belong to
+  an account. This is checked before hashing, and again inside the transaction
+  with the approval locked, so parallel attempts with one address take turns.
+
+The owner keeps the list at `/approved`; for everyone else that page is a 404,
+and its actions check the caller themselves. Removing an address stops it from
+creating an account and leaves an existing account alone. Somebody without an
+invitation can ask for one from the signup page, which opens an email to the
+owner; the site stores nothing about the request.
+
+A new database has no approved addresses, so nobody can join until the owner
+signs in with Google and approves somebody.
 
 ---
 
@@ -614,7 +649,10 @@ npm run db:schema       # print tables, enums, indexes, constraints, row counts
 The production build requires **no** credentials — nothing connects to the
 database at build time. CI enforces this.
 
-### Verification script
+### Verification scripts
+
+`npm run verify:approved` checks who may create an account. It creates accounts,
+so it refuses any database that is not local.
 
 After creating an account through the signup form:
 
@@ -766,6 +804,7 @@ production is.
 - Argon2id password hashing
 - Server-side validation
 - Database-enforced `user_id` uniqueness
+- Account creation for approved addresses only, with a page for the owner
 - Account creation rate limiting
 - `account_created` audit event
 - Account lifecycle data model, including deletion state columns
@@ -797,7 +836,8 @@ integration work.
 | Route | Rendering | State |
 | --- | --- | --- |
 | `/` | Static | Implemented |
-| `/signup` | Dynamic | **Implemented — writes to the database** |
+| `/create_account` | Dynamic | **Implemented — writes to the database** |
+| `/approved` | Dynamic | **Implemented** — who may create an account, owner only |
 | `/account` | Static | Management overview; pending Auth integration |
 | `/settings` | Static | Profile; pending Auth integration |
 | `/security` | Static | Password, passkeys, sessions; pending Auth integration |

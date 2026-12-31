@@ -2,6 +2,7 @@ import 'server-only';
 
 import { eq } from 'drizzle-orm';
 import { getDb, schema } from '@/lib/db/client';
+import { checkTypedAddress, type TypedAddressVerdict } from './approved';
 import { hashPassword } from './password';
 import { checkSignupRateLimit } from './rate-limit';
 import type { AccountProfile, CreateAccountInput, Result } from './types';
@@ -50,6 +51,32 @@ const takenError = (userId: string): Result<never> => ({
     field: 'userId',
   },
 });
+
+const ADDRESS_REFUSALS: Record<Exclude<TypedAddressVerdict, 'allowed'>, Result<never>> = {
+  not_approved: {
+    ok: false,
+    error: {
+      code: 'not_approved',
+      message: 'This email has no invitation yet. You can ask Harith for one below.',
+      field: 'email',
+    },
+  },
+  has_account: {
+    ok: false,
+    error: {
+      code: 'email_taken',
+      message: 'This email already has an account. Sign in instead.',
+      field: 'email',
+    },
+  },
+};
+
+/** Thrown inside the transaction, so that the account it was creating is undone. */
+class AddressRefusedError extends Error {
+  constructor(readonly refusal: Result<never>) {
+    super('This address may not create an account.');
+  }
+}
 
 /**
  * Is this user ID free? Advisory only — the unique index is what actually
@@ -112,7 +139,12 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
   try {
     const db = getDb();
 
-    // 3. Friendly pre-check so the common case gets a clear message rather than
+    // 3. Only an approved address. Checked here so that nobody else costs a
+    //    password hash; the same check below is what actually decides.
+    const early = await checkTypedAddress(db, email);
+    if (early !== 'allowed') return ADDRESS_REFUSALS[early];
+
+    // 4. Friendly pre-check so the common case gets a clear message rather than
     //    a constraint error. Not relied upon for correctness.
     if (!(await isUserIdAvailable(userId))) {
       return takenError(userId);
@@ -120,10 +152,13 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
 
     const passwordHash = await hashPassword(input.password);
 
-    // 4. The account and its creation event are written together: an account
+    // 5. The account and its creation event are written together: an account
     //    with no audit trail, or an event for an account that failed to insert,
     //    would both be wrong.
     const created = await db.transaction(async (tx) => {
+      const verdict = await checkTypedAddress(tx, email);
+      if (verdict !== 'allowed') throw new AddressRefusedError(ADDRESS_REFUSALS[verdict]);
+
       const [row] = await tx
         .insert(schema.users)
         /*
@@ -149,6 +184,8 @@ export async function createAccount(input: CreateAccountInput): Promise<Result<A
 
     return { ok: true, data: toProfile(created) };
   } catch (error) {
+    if (error instanceof AddressRefusedError) return error.refusal;
+
     // The unique index is the real guarantee; this catches the race the
     // pre-check cannot.
     if (databaseErrorCode(error) === UNIQUE_VIOLATION) {
