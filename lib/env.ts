@@ -77,12 +77,18 @@ function required(name: string): string {
 }
 
 /**
- * Neon exposes the pooled connection on a `-pooler` host and the direct
- * connection on the same host without it. Normalising lets the two be compared
- * for equality of *target* rather than of string.
+ * Some providers (Neon) put the pooled connection on a `-pooler` host and the
+ * direct one on the same host without it; others (Supabase) keep one host and
+ * change the port. Dropping the suffix and ignoring the port lets the two be
+ * compared for equality of *target* rather than of string.
  */
 function normalizeHost(hostname: string): string {
   return hostname.replace('-pooler', '');
+}
+
+/** 6543 is the port PgBouncer and Supabase's pooler use for transaction mode. */
+function isTransactionPooled(url: URL): boolean {
+  return url.hostname.includes('-pooler') || url.port === '6543';
 }
 
 /** Host and database only. Never includes credentials — safe to print. */
@@ -111,7 +117,7 @@ export function inspectTarget(connectionString: string): {
     host: normalizeHost(url.hostname),
     database: url.pathname.replace(/^\//, '') || '(default)',
     user: url.username || '(none)',
-    pooled: url.hostname.includes('-pooler'),
+    pooled: isTransactionPooled(url),
   };
 }
 

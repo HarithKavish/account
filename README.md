@@ -95,7 +95,7 @@ account.harithkavish.com
   │
   ├── Account Backend              Next.js Server Actions
   │
-  ├── PostgreSQL / Neon            database "account"
+  ├── PostgreSQL                   accounts only
   │
   └── Upstash Redis
           │
@@ -112,6 +112,23 @@ The database is a **dedicated `account` database inside the existing Neon
 project**, not the project's default `neondb`. This keeps Account Platform data
 separate from data the Auth Platform will hold later, in line with the
 platform separation above.
+
+### The database can move
+
+Nothing in the app depends on who hosts its database. It speaks plain PostgreSQL
+through the `pg` driver, so moving is two connection strings and a copy:
+
+1. Put the new database's strings in `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
+2. `npm run db:migrate:deploy` with `VERCEL_ENV=production` creates the tables.
+3. `npx tsx scripts/copy-database.mts`, with the old database in
+   `SOURCE_DATABASE_URL`, copies every row in one transaction. It refuses a target
+   that already has data, and undoes everything unless each table reads back the
+   same. The old database is only read.
+
+The next home is a Supabase project that holds accounts and nothing else, reached
+directly rather than through Vercel's integration. The app has its own role there;
+Supabase's public API roles can reach none of the tables. Until the switch,
+production is still on Neon as described below.
 
 ### Neon branches — development vs production
 
@@ -181,7 +198,8 @@ lib/
   env-cli.ts            Env loading for CLI tooling, via @next/env
   db/
     schema.ts           Drizzle schema
-    client.ts           Neon pool + Drizzle instance
+    client.ts           Connection pool + Drizzle instance
+    connection.ts       Connection settings and TLS, for the app and the scripts
 drizzle/                Generated SQL migrations
 scripts/
   env-check.mts         Reports the resolved environment
@@ -552,8 +570,8 @@ Read from `package.json` and project configuration.
 | Framework | Next.js 16.3.0 (App Router, Turbopack) |
 | UI | React 19.2.8, TypeScript 5 |
 | Styling | Plain CSS with custom properties (`app/globals.css`) — no CSS framework |
-| Database | PostgreSQL on Neon |
-| Database driver | `@neondatabase/serverless` (WebSocket pool, via `ws`) |
+| Database | PostgreSQL (see *The database can move*) |
+| Database driver | `pg` |
 | ORM / migrations | `drizzle-orm` 0.45, `drizzle-kit` 0.31 |
 | Password hashing | `@node-rs/argon2` 2.0 |
 | Rate limiting | `@upstash/ratelimit` 2.0 with `@upstash/redis` 1.38 |
@@ -562,9 +580,9 @@ Read from `package.json` and project configuration.
 | Env loading | `@next/env` — Next's own loader, shared by app and CLI |
 | Script runner | `tsx` |
 
-The WebSocket pool driver is used rather than Neon's HTTP driver because account
-creation writes the user and its audit event in a single interactive
-transaction, which the HTTP driver cannot hold open.
+`pg` is the ordinary PostgreSQL driver, not one provider's own. Account creation
+writes the user and its audit event in a single interactive transaction, which
+the providers' HTTP drivers cannot hold open.
 
 `@node-rs/argon2` is listed in `serverExternalPackages` in `next.config.ts` so
 the native module is not bundled.
@@ -652,8 +670,8 @@ Names and placeholders only. **Never commit real values.** See `.env.example`.
 ```
 NEXT_PUBLIC_SITE_URL=https://account.harithkavish.com
 
-DATABASE_URL=postgresql://<user>:<password>@<host>-pooler.<region>.aws.neon.tech/account?sslmode=require
-DATABASE_URL_UNPOOLED=postgresql://<user>:<password>@<host>.<region>.aws.neon.tech/account?sslmode=require
+DATABASE_URL=postgresql://<user>:<password>@<host>:6543/<database>
+DATABASE_URL_UNPOOLED=postgresql://<user>:<password>@<host>:5432/<database>
 
 UPSTASH_REDIS_REST_URL=https://<id>.upstash.io
 UPSTASH_REDIS_REST_TOKEN=<token>
@@ -662,7 +680,7 @@ UPSTASH_REDIS_REST_TOKEN=<token>
 | Variable | Used by | Notes |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | Metadata | Public; safe to expose |
-| `DATABASE_URL` | Running application | **Pooled** connection (host contains `-pooler`) |
+| `DATABASE_URL` | Running application | **Pooled** connection (port 6543, or a `-pooler` host on Neon) |
 | `DATABASE_URL_UNPOOLED` | Migrations, verification script | **Direct** connection |
 | `UPSTASH_REDIS_REST_URL` | Rate limiter | Signup fails closed without it |
 | `UPSTASH_REDIS_REST_TOKEN` | Rate limiter | Secret |
@@ -694,7 +712,7 @@ and the CLI read through it, so they fail identically on bad configuration.
 `DATABASE_URL_UNPOOLED` (direct, used by migrations) are separate strings. If
 they ever pointed at different databases, migrations would apply to one database
 while the application read another — silently. `assertSameDatabase()` compares
-host (ignoring Neon's `-pooler` suffix), database name and user, and refuses to
+host (ignoring the port and Neon's `-pooler` suffix), database name and user, and refuses to
 start on a mismatch.
 
 There is also **no fallback** from one URL to the other. A missing

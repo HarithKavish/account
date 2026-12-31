@@ -1,9 +1,9 @@
 import 'server-only';
 
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from 'ws';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { readDatabaseEnv } from '../env';
+import { connectionConfig } from './connection';
 import * as schema from './schema';
 
 /**
@@ -13,16 +13,9 @@ import * as schema from './schema';
  * component, so the connection string and the query layer cannot leak into a
  * browser bundle.
  *
- * The WebSocket pool driver is used rather than Neon's HTTP driver because
- * account creation writes the user and its audit event in one transaction, and
- * the HTTP driver cannot hold an interactive transaction open.
+ * A pool rather than one connection per query, because account creation writes
+ * the user and its audit event in one transaction.
  */
-
-// Node 22 has a global WebSocket, but the driver needs one supplied explicitly
-// when running outside an edge runtime.
-if (!neonConfig.webSocketConstructor) {
-  neonConfig.webSocketConstructor = ws;
-}
 
 function connectionString(): string {
   // Same validation the CLI tooling uses, so the app and migrations agree on
@@ -38,7 +31,11 @@ const globalForDb = globalThis as unknown as { __accountDbPool?: Pool };
 
 function getPool(): Pool {
   if (!globalForDb.__accountDbPool) {
-    globalForDb.__accountDbPool = new Pool({ connectionString: connectionString() });
+    const pool = new Pool({ ...connectionConfig(connectionString()), max: 5, idleTimeoutMillis: 5_000 });
+    // An idle connection the server closes is reported here, and without a
+    // listener Node ends the process. The pool replaces it by itself.
+    pool.on('error', (error) => console.error('[db] idle connection lost:', error.message));
+    globalForDb.__accountDbPool = pool;
   }
   return globalForDb.__accountDbPool;
 }

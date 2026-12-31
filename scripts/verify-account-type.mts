@@ -24,11 +24,9 @@
  * rolled back at the end, insert failures included.
  */
 
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import ws from 'ws';
+import { Pool } from 'pg';
+import { connectionConfig } from '../lib/db/connection';
 import { loadDatabaseUrlForCli } from '../lib/env-cli';
-
-neonConfig.webSocketConstructor = ws;
 
 const { unpooledUrl: url, target, files } = loadDatabaseUrlForCli();
 
@@ -41,7 +39,7 @@ function check(name: string, ok: boolean, detail = '') {
   if (!ok) failures += 1;
 }
 
-const pool = new Pool({ connectionString: url });
+const pool = new Pool(connectionConfig(url));
 
 // A fresh users row needs every NOT NULL column filled. Kept in one place so
 // each insert below only has to override what it is actually testing.
