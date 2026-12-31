@@ -23,9 +23,9 @@ export default async function LoginPage({
       {params.error ? (
         <p role="alert" className="form-error">
           {params.error === 'google_unavailable'
-            ? 'Signing in with Google is not available right now. Use your user ID and password.'
+            ? 'Signing in with Google is not available right now. Use your password.'
             : params.error === 'not_approved'
-              ? 'This Google address has no invitation yet. If you already have an account, sign in the way you usually do. If not, ask for an invitation on the Create account page.'
+              ? 'This Google address is not a Nexus user yet. If you already have an account, sign in the way you usually do. If not, request an invite below.'
               : 'That sign-in did not complete. Please try again.'}
         </p>
       ) : null}

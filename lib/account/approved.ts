@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 
 import { getDb, schema } from '@/lib/db/client';
 import { normalizeEmail } from './validation';
@@ -12,9 +12,6 @@ import { normalizeEmail } from './validation';
  * an address off the list leaves an account made with it alone.
  */
 
-type Database = ReturnType<typeof getDb>;
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
-
 /** Whether an address a provider has proved may join. */
 export async function isApproved(address: string): Promise<boolean> {
   const rows = await getDb()
@@ -25,47 +22,6 @@ export async function isApproved(address: string): Promise<boolean> {
   return rows.length === 1;
 }
 
-export type TypedAddressVerdict = 'allowed' | 'not_approved' | 'has_account';
-
-/**
- * Whether an address somebody *typed* may join.
- *
- * Typing proves nothing, so it is held to more than a proved one: an address
- * that any account already goes by is refused, or knowing the address of someone
- * here would be enough to make another account. Its real owner is not shut out
- * by that, because arriving through Google proves the address.
- *
- * The approval is locked, so that inside the transaction creating the account two
- * sign-ups with one address take turns, and the second sees the first.
- */
-export async function checkTypedAddress(
-  db: Database | Transaction,
-  address: string,
-): Promise<TypedAddressVerdict> {
-  const email = normalizeEmail(address);
-
-  const approved = await db
-    .select({ email: schema.approvedEmails.email })
-    .from(schema.approvedEmails)
-    .where(eq(schema.approvedEmails.email, email))
-    .for('update');
-  if (approved.length === 0) return 'not_approved';
-
-  const [held, linked] = [
-    await db
-      .select({ id: schema.users.id })
-      .from(schema.users)
-      .where(and(eq(schema.users.email, email), ne(schema.users.status, 'deleted')))
-      .limit(1),
-    await db
-      .select({ id: schema.userIdentities.id })
-      .from(schema.userIdentities)
-      .where(eq(sql`lower(${schema.userIdentities.emailAtLink})`, email))
-      .limit(1),
-  ];
-  return held.length || linked.length ? 'has_account' : 'allowed';
-}
-
 export async function approveEmail(address: string): Promise<void> {
   await getDb()
     .insert(schema.approvedEmails)
@@ -73,8 +29,15 @@ export async function approveEmail(address: string): Promise<void> {
     .onConflictDoNothing();
 }
 
+/** Takes back the approval, and with it any invitation link that has not been used. */
 export async function removeApproval(address: string): Promise<void> {
-  await getDb().delete(schema.approvedEmails).where(eq(schema.approvedEmails.email, address));
+  const { approvedEmails, inviteRequests } = schema;
+  await getDb().transaction(async (tx) => {
+    await tx.delete(approvedEmails).where(eq(approvedEmails.email, address));
+    await tx
+      .delete(inviteRequests)
+      .where(and(eq(inviteRequests.email, address), eq(inviteRequests.status, 'accepted')));
+  });
 }
 
 export interface ApprovedPerson {

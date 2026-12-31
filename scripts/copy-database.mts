@@ -21,9 +21,12 @@ if (!from || !to) throw new Error('Set SOURCE_DATABASE_URL and DATABASE_URL_UNPO
 
 /**
  * Sign-up counters live ten minutes, so they are left behind. The approved
- * addresses are the target's own: the first database this copies from has none.
+ * addresses and invite requests are the target's own: the first database this
+ * copies from has neither.
  */
-const NOT_COPIED: string[] = [getTableName(schema.signupLimits), getTableName(schema.approvedEmails)];
+const NOT_COPIED: string[] = [schema.signupLimits, schema.approvedEmails, schema.inviteRequests].map((table) =>
+  getTableName(table),
+);
 
 /** Our tables, each after the ones it refers to. */
 function tablesInOrder(): string[] {

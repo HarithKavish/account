@@ -4,7 +4,7 @@
  *
  *   npm run verify:account-type
  *
- * Unlike verify-signup.mts, this needs no pre-existing account: everything it
+ * This needs no pre-existing account: everything it
  * checks is either read-only against whatever already exists, or created and
  * rolled back inside one transaction. Nothing is left behind, and no
  * pre-existing row is touched.
@@ -105,7 +105,7 @@ try {
     await client.query('begin');
 
     // 5. Default applies when account_type is omitted, exactly like the
-    //    existing signup flow's insert (see lib/account/service.ts).
+    //    insert that creates an account (see lib/account/invites.ts).
     const a = baseUserRow('default');
     const insertedDefault = await client.query<{ id: string; account_type: string }>(
       `insert into users (user_id, password_hash, first_name, last_name)
