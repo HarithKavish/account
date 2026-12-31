@@ -1,4 +1,5 @@
 import { defineConfig } from 'drizzle-kit';
+import { connectionConfig } from './lib/db/connection';
 import { loadDatabaseUrlForCli } from './lib/env-cli';
 
 /**
@@ -15,11 +16,21 @@ const { unpooledUrl, target, files } = loadDatabaseUrlForCli();
 console.log(`[drizzle] env files: ${files.length ? files.join(', ') : '(none — using process.env)'}`);
 console.log(`[drizzle] target:    ${target}`);
 
+const { connectionString, ssl } = connectionConfig(unpooledUrl);
+const address = new URL(connectionString!);
+
 export default defineConfig({
   dialect: 'postgresql',
   schema: './lib/db/schema.ts',
   out: './drizzle',
-  dbCredentials: { url: unpooledUrl },
+  dbCredentials: {
+    host: address.hostname,
+    port: Number(address.port || 5432),
+    user: decodeURIComponent(address.username),
+    password: decodeURIComponent(address.password),
+    database: address.pathname.slice(1),
+    ssl,
+  },
   strict: true,
   verbose: true,
 });

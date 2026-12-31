@@ -18,12 +18,10 @@
  * back. Nothing is deleted.
  */
 
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import ws from 'ws';
+import { Pool } from 'pg';
+import { connectionConfig } from '../lib/db/connection';
 import { verify } from '@node-rs/argon2';
 import { loadDatabaseUrlForCli } from '../lib/env-cli';
-
-neonConfig.webSocketConstructor = ws;
 
 const [userIdArg, passwordArg] = process.argv.slice(2);
 
@@ -47,7 +45,7 @@ function check(name: string, ok: boolean, detail = '') {
   if (!ok) failures += 1;
 }
 
-const pool = new Pool({ connectionString: url });
+const pool = new Pool(connectionConfig(url));
 
 try {
   // 1. Schema -------------------------------------------------------------
