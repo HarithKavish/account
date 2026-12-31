@@ -1,8 +1,8 @@
 import type { NextConfig } from 'next';
 
 /**
- * The Account Platform is a server application: account creation writes to
- * PostgreSQL through a Server Action. It can no longer be exported as a static
+ * The Account Platform is a server application: its forms write to
+ * PostgreSQL through Server Actions. It can no longer be exported as a static
  * site, so the previous STATIC_EXPORT mode and the GitHub Pages deployment are
  * gone.
  */
@@ -26,6 +26,15 @@ const nextConfig: NextConfig = {
 
   // Argon2 is a native module and must not be bundled into the server output.
   serverExternalPackages: ['@node-rs/argon2'],
+
+  // Accounts used to be made on these. Anybody can still ask to join.
+  async redirects() {
+    return ['/create_account', '/signup'].map((source) => ({
+      source,
+      destination: '/request_invite',
+      permanent: false,
+    }));
+  },
 
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

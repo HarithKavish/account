@@ -66,7 +66,7 @@ export default async function SecurityPage({
   return (
     <AppShell>
       <AccountLayout title="Security">
-        <LockoutWarning needsUserId={!account.userId} needsPassword={!withPassword} />
+        <LockoutWarning needsUserId={!account.userId && !account.emailVerified} needsPassword={!withPassword} />
 
         {account.userId ? null : (
           <section className="group">
