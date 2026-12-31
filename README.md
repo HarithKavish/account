@@ -95,7 +95,7 @@ account.harithkavish.com
   │
   ├── Account Backend              Next.js Server Actions
   │
-  └── PostgreSQL                   accounts, and the sign-up rate limit
+  └── PostgreSQL                   accounts, and the invite requests
 ```
 
 There is no separate backend service. The "backend" is Next.js Server Actions
@@ -151,7 +151,7 @@ development cannot reach the production database.
 The `dev` branch was created from `production`, so it starts as a copy-on-write
 snapshot of the schema and the data at that moment. Writing to it does not
 affect production — verified by diffing the production schema and row counts
-before and after a dev signup test.
+before and after a test on `dev`.
 
 Run `npm run env:check` to confirm which branch you are pointed at, and
 `npm run db:schema` to print a database's structure and row counts.
@@ -161,22 +161,24 @@ Run `npm run env:check` to confirm which branch you are pointed at, and
 ```
 app/
   page.tsx              Entry point
-  create_account/
-    page.tsx            Dynamic route (must not be prerendered)
-    signup-form.tsx     Client component
-    actions.ts          'use server' — account creation entry point
+  request_invite/       Asking the owner for an account
+  complete_account/     Where the emailed link leads: a password, and the account
+  open_store/           Sends somebody who came from the Store app back to it
+  api/invites/          The requests and their answers, for My Life through the hub
   approved/             Who may create an account; owner only
   account/, settings/, security/, delete/    Management UI
 components/
   pending-auth.tsx      The Account/Auth boundary, made visible in the UI
 lib/
   account/
-    service.ts          createAccount(), isUserIdAvailable()
+    invites.ts          Requests, answers, and the account made from a link
+    service.ts          isUserIdAvailable()
     approved.ts         The addresses that may create an account
     password.ts         Argon2id hashing and verification
-    rate-limit.ts       Sign-up limiter, counted in PostgreSQL
+    rate-limit.ts       Limiter for invite requests, counted in PostgreSQL
     validation.ts       Shared rules; authoritative on the server
     types.ts            Domain types
+  email/                Sending through Resend, and the two emails
   env.ts                Environment contract and validation (no file loading)
   env-cli.ts            Env loading for CLI tooling, via @next/env
   db/
@@ -186,8 +188,7 @@ lib/
 drizzle/                Generated SQL migrations
 scripts/
   env-check.mts         Reports the resolved environment
-  verify-signup.mts     Verification against the real database
-  verify-approved.mts   Who may join; local database only
+  verify-approved.mts   Who may join, and how; local database only
 ```
 
 `lib/db/client.ts`, `lib/account/password.ts` and `lib/account/rate-limit.ts`
@@ -265,37 +266,10 @@ remove its audit trail, while the trail retains no copy of the identity.
 
 ## Account creation
 
-The only fully implemented lifecycle operation. It writes to the real database.
-
-```
-First name
-Last name
-User ID
-Password
-Confirm password
-       ↓
-Client-side validation            fast feedback only, never the boundary
-       ↓
-Server Action                     Next.js Origin check provides CSRF protection
-       ↓
-Server-side validation            authoritative
-       ↓
-Rate limit check                  before hashing, so Argon2 is not itself the DoS
-       ↓
-User ID uniqueness check          friendly message; not relied on for correctness
-       ↓
-Argon2id password hashing
-       ↓
-PostgreSQL persistence            user + event written in one transaction
-       ↓
-account_created audit event
-       ↓
-Confirmation screen               points the user at auth.harithkavish.com
-```
-
-The user is **not** signed in afterwards. There is no session to create.
-
-The response returned to the browser contains only `userId` and `firstName`.
+An account is made in one of two ways: by signing in with Google, or from the
+link emailed after the owner accepts a request. Both need an approved address; see
+[Who can create an account](#who-can-create-an-account). The link's form asks only
+for a password, shows the address it was sent to, and signs the person in.
 
 ### Validation rules
 
@@ -492,13 +466,13 @@ Implemented and verified in this repository:
   field by field, so a schema change cannot spread the hash into a response.
 - **Database-level uniqueness constraint** on `users.user_id`. The application
   also pre-checks, but only to produce a friendly message — the unique index is
-  what holds under concurrent signups, and `23505` is handled.
+  what holds under concurrent writes, and `23505` is handled.
 - **Server-side validation** is authoritative; the client copy exists for speed
   of feedback only.
 - **Accounts only for approved addresses** — see
   [Who can create an account](#who-can-create-an-account).
-- **Account creation rate limiting**, counted in the database — see below.
-- **CSRF protection** for account creation via Next.js Server Actions, which
+- **Invite request rate limiting**, counted in the database — see below.
+- **CSRF protection** for requests and account creation via Next.js Server Actions, which
   verify the request Origin.
 - **Audit trail** in `account_events`, carrying no credential material.
 - **Parameterised queries** throughout — Drizzle ORM in application code, and
@@ -516,13 +490,11 @@ Known limitations, stated deliberately:
 
 - **No Content-Security-Policy yet.** It needs a nonce for the inline theme
   script.
-- **Signup reveals whether a user ID is taken.** Unavoidable on a form that must
-  let the user choose a free identifier.
-- **Signup reveals whether an address is approved, and whether an approved one
-  has an account.** Both at five attempts per ten minutes.
-- **An address typed at signup is not proved.** Somebody who knows an approved
-  address can use it before its owner does. `/approved` marks such an account,
-  and the real owner still gets their own through Google.
+- **Anybody can request an invite for somebody else's address.** The answer goes
+  to that address, so all it can cause is one email per answer, or one link a
+  day for an address already approved.
+- **Older accounts may hold an address nobody proved.** `/approved` marks them.
+  Such an address does not sign in and does not block its real owner.
 - **HTTPS in production is not yet provided by this application's own
   deployment**, because the application is not deployed. See
   [Deployment](#deployment).
@@ -539,15 +511,30 @@ never when somebody signs in.
   matches an account with a proved address is linked to it, both as before. Only
   then would an account be created, and that needs an approved address which
   Google has proved.
-- **With the form:** the address must be approved and must not already belong to
-  an account. This is checked before hashing, and again inside the transaction
-  with the approval locked, so parallel attempts with one address take turns.
+- **With a password:** only from the link emailed to an approved address, which
+  proves the address. The link is 32 random bytes, stored as a SHA-256 hash, and
+  works once within seven days. Creating the account deletes it in the same
+  transaction, so parallel attempts make one account.
 
 The owner keeps the list at `/approved`; for everyone else that page is a 404,
 and its actions check the caller themselves. Removing an address stops it from
-creating an account and leaves an existing account alone. Somebody without an
-invitation can ask for one from the signup page, which opens an email to the
-owner; the site stores nothing about the request.
+creating an account, ends an unused link, and leaves an existing account alone.
+
+### Requests
+
+1. `/request_invite`, linked from the login page, stores the address, a message
+   and where the person was heading. The reply is the same whether or not the
+   address is known. At most 50 requests wait at once.
+2. The owner answers in My Life. It reaches `/api/invites` through the Jarvis hub,
+   which holds `INVITES_KEY`.
+3. The answer is emailed from `no-reply-nexus@harithkavish.com` through Resend.
+   A yes approves the address and carries the link. A no deletes the request once
+   the email is out, so the person can ask again later. An answer that could not
+   be sent stays in the list, and the same answer can be tried again.
+4. `/complete_account` asks for a password, creates the account, signs it in and
+   sends the person on to the app they started from.
+
+An address that is already approved is sent its link at once, without a decision.
 
 A new database has no approved addresses, so nobody can join until the owner
 signs in with Google and approves somebody.
@@ -556,20 +543,21 @@ signs in with Google and approves somebody.
 
 ## Rate limiting
 
-Account creation is rate limited to protect against automated abuse.
+Invite requests and password sign-ins are rate limited to protect against automated
+abuse. Creating an account needs a link nobody can guess, so it is not counted.
 
 - **Store:** the `signup_limits` table in the account database, so the limit
   needs no service that can disappear on its own.
 - **Algorithm:** a fixed window, counted in one atomic statement.
-- **Limit:** 5 account-creation attempts per 10 minutes.
-- **Key:** a hash of the environment and the client IP (leftmost
+- **Limit, per 10 minutes:** 5 requests from one IP; 20 sign-ins from one IP, and 100
+  to one email or user ID from anywhere. Filling the last one shuts the password out
+  for the rest of the window, but not a passkey or Google.
+- **Key:** a hash of the environment and the name typed, or the client IP (leftmost
   `x-forwarded-for` entry, or `x-real-ip`), keyed with the database connection
   string. The address itself is never stored, and the table alone cannot give it
   back. Rows are removed by the next attempt after their window ends.
-- **Ordering:** the limit is checked *before* password hashing, so the
-  deliberately expensive Argon2 step cannot itself be used as a denial of
-  service.
-- **Failure mode: closed.** If the count cannot be made, account creation is
+- **Ordering:** the limit is checked before anything is read or stored.
+- **Failure mode: closed.** If the count cannot be made, the request is
   **refused** with a message rather than proceeding unprotected.
 
 ---
@@ -651,24 +639,9 @@ database at build time. CI enforces this.
 
 ### Verification scripts
 
-`npm run verify:approved` checks who may create an account. It creates accounts,
-so it refuses any database that is not local.
-
-After creating an account through the signup form:
-
-```bash
-npm run verify:signup -- <userId> <password>
-```
-
-Asserts against the real database that the schema and unique index exist, the
-account row is present, the internal UUID is distinct from the public user ID,
-the stored value is an Argon2id hash that verifies against the password and
-rejects a wrong one, the plaintext appears nowhere in the row, the
-`account_created` event was written without credential material, and that
-PostgreSQL itself rejects a duplicate `user_id`.
-
-The script is read-only apart from one duplicate-insert test, which runs inside
-a transaction that is rolled back.
+`npm run verify:approved` checks who may create an account, from the request to
+the account. It creates accounts, so it refuses any database that is not local.
+It sends no email.
 
 ### Continuous integration
 
@@ -702,7 +675,7 @@ The application and the CLI tooling must never resolve to different databases.
 Three mechanisms enforce that.
 
 **1. A single loader.** Everything that runs outside the Next.js server —
-`drizzle.config.ts`, migrations, `env:check`, `verify:signup` — loads env files
+`drizzle.config.ts`, migrations, `env:check`, `verify:account-type` — loads env files
 through `lib/env-cli.ts`, which calls `loadEnvConfig` from **`@next/env`**: the
 same loader Next.js itself runs at startup.
 
@@ -737,7 +710,7 @@ npm run env:check
 ```
 
 Prints the env files that were loaded and the database both URLs address —
-hosts and database names only, never credentials. `db:migrate` and `verify:signup` print the same target line, so any
+hosts and database names only, never credentials. `db:migrate` and `verify:account-type` print the same target line, so any
 disagreement is visible immediately.
 
 On a deployed host there are no env files; values come from the platform's
@@ -805,7 +778,8 @@ production is.
 - Server-side validation
 - Database-enforced `user_id` uniqueness
 - Account creation for approved addresses only, with a page for the owner
-- Account creation rate limiting
+- Invites: request, answer by email, account from a one-time link
+- Invite request rate limiting
 - `account_created` audit event
 - Account lifecycle data model, including deletion state columns
 - Management UI structure for profile, security and deletion
@@ -836,7 +810,10 @@ integration work.
 | Route | Rendering | State |
 | --- | --- | --- |
 | `/` | Static | Implemented |
-| `/create_account` | Dynamic | **Implemented — writes to the database** |
+| `/request_invite` | Dynamic | **Implemented** — asks the owner for an account |
+| `/complete_account` | Dynamic | **Implemented** — creates the account from an emailed link |
+| `/open_store` | Dynamic | **Implemented** — back to the Store app |
+| `/api/invites` | Dynamic | **Implemented** — requests and answers, for the hub |
 | `/approved` | Dynamic | **Implemented** — who may create an account, owner only |
 | `/account` | Static | Management overview; pending Auth integration |
 | `/settings` | Static | Profile; pending Auth integration |

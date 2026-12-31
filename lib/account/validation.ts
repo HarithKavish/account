@@ -6,7 +6,7 @@
  * is never the security boundary.
  */
 
-import type { AccountError, CreateAccountInput } from './types';
+import type { AccountError } from './types';
 
 export const USER_ID_MIN = 3;
 /** Long enough that an email address can be used as the login identity. */
@@ -15,16 +15,18 @@ export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
 export const NAME_MAX = 60;
 export const EMAIL_MAX = 254;
+export const INVITE_MESSAGE_MAX = 500;
 
 /**
  * Deliberately permissive.
  *
  * Something before an @, something after it, a dot in the domain, no spaces.
  * Tighter patterns reject addresses that genuinely work, and a pattern cannot
- * establish that an address exists anyway — only delivery can, and this service
- * sends nothing. So this catches typing mistakes and nothing more.
+ * establish that an address exists anyway — only delivery can. So this catches
+ * typing mistakes, and the punctuation that would make `text<a@b.c>` be read by a
+ * mail service as a name and another address.
  */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@<>()[\],;:"\\]+@[^\s@.<>()[\],;:"\\]+\.[^\s@<>()[\],;:"\\]+$/;
 
 /**
  * Letters, digits, and . _ - + @ — which permits email-style identities as well
@@ -81,27 +83,15 @@ function validatePassword(raw: string): string | null {
   return null;
 }
 
-export function validateCreateAccount(input: CreateAccountInput): FieldErrors {
+export function validateNewPassword(password: string, confirmPassword: string): FieldErrors {
   const errors: FieldErrors = {};
 
-  const firstName = validateName(input.firstName, 'first name');
-  if (firstName) errors.firstName = firstName;
+  const problem = validatePassword(password);
+  if (problem) errors.password = problem;
 
-  const lastName = validateName(input.lastName, 'last name');
-  if (lastName) errors.lastName = lastName;
-
-  const email = validateEmail(normalizeEmail(input.email ?? ''));
-  if (email) errors.email = email;
-
-  const userId = validateUserId(input.userId);
-  if (userId) errors.userId = userId;
-
-  const password = validatePassword(input.password);
-  if (password) errors.password = password;
-
-  if (!input.confirmPassword) {
+  if (!confirmPassword) {
     errors.confirmPassword = 'Re-enter your password.';
-  } else if (input.password !== input.confirmPassword) {
+  } else if (password !== confirmPassword) {
     errors.confirmPassword = 'Passwords do not match.';
   }
 
@@ -128,7 +118,7 @@ export function toValidationError(errors: FieldErrors): AccountError {
 }
 
 /**
- * Coarse strength signal for the signup form. Advisory only — length is the
+ * Coarse strength signal for a new password. Advisory only — length is the
  * single thing that actually gates submission, so `short` is kept distinct from
  * `weak` rather than collapsing both into one misleading message.
  */

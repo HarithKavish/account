@@ -6,8 +6,9 @@ interface FieldProps {
   label: string;
   name: string;
   value: string;
-  onChange: (value: string) => void;
-  type?: 'text' | 'password';
+  /** Left out for a value that cannot be changed. */
+  onChange?: (value: string) => void;
+  type?: 'text' | 'password' | 'email';
   autoComplete?: string;
   placeholder?: string;
   hint?: string;
@@ -16,6 +17,7 @@ interface FieldProps {
   disabled?: boolean;
   maxLength?: number;
   autoFocus?: boolean;
+  readOnly?: boolean;
 }
 
 export function Field({
@@ -32,6 +34,7 @@ export function Field({
   disabled = false,
   maxLength,
   autoFocus = false,
+  readOnly = false,
 }: FieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
@@ -55,7 +58,8 @@ export function Field({
           className={`field__input${isPassword ? ' field__input--with-affix' : ''}`}
           type={inputType}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange?.(event.target.value)}
+          readOnly={readOnly}
           autoComplete={autoComplete}
           placeholder={placeholder}
           required={required}
@@ -91,6 +95,43 @@ export function Field({
           </p>
         )
       )}
+    </div>
+  );
+}
+
+interface TextAreaProps {
+  label: string;
+  name: string;
+  value: string;
+  onChange: (value: string) => void;
+  maxLength?: number;
+  error?: string;
+}
+
+export function TextArea({ label, name, value, onChange, maxLength, error }: TextAreaProps) {
+  const id = useId();
+  const errorId = `${id}-error`;
+  return (
+    <div className="field">
+      <label className="field__label" htmlFor={id}>
+        {label}
+      </label>
+      <textarea
+        id={id}
+        name={name}
+        className="field__input"
+        rows={4}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        maxLength={maxLength}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? errorId : undefined}
+      />
+      {error ? (
+        <p className="field__error" id={errorId}>
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

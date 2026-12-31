@@ -1072,6 +1072,15 @@ code {
     border-color: var(--status-error);
 }
 
+.field__input[readonly] {
+    background: var(--surface-soft);
+    color: var(--muted);
+}
+
+textarea.field__input {
+    resize: vertical;
+}
+
 .field__input--with-affix {
     padding-right: 4.25rem;
 }

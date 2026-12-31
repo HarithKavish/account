@@ -527,7 +527,7 @@ export type OauthCodeRow = typeof oauthCodes.$inferSelect;
 export type OauthTokenRow = typeof oauthTokens.$inferSelect;
 
 /**
- * How many times a visitor has tried to create an account in the current
+ * How many times a visitor has asked for an invite in the current
  * window. Short-lived counters, not account data: `lib/account/rate-limit.ts`
  * removes them once the window has passed, and they are not copied when the
  * database moves.
@@ -551,4 +551,32 @@ export const approvedEmails = pgTable('approved_emails', {
   /** Lowercased, like `users.email`. */
   email: text('email').primaryKey(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * People asking to join, until there is nothing left to do for them.
+ *
+ * One row per address. It goes when a refusal has been emailed, and when an
+ * accepted person has made their account, so this never becomes a record of
+ * everybody who asked. `lib/account/invites.ts` is the only reader and writer.
+ */
+export const inviteRequests = pgTable('invite_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Lowercased, like `users.email`. */
+  email: text('email').notNull().unique(),
+  message: text('message').notNull(),
+  /** Where they go once the account exists. A path here, or an ecosystem address. */
+  returnTo: text('return_to').notNull(),
+  status: text('status', { enum: ['pending', 'accepted', 'rejected'] })
+    .notNull()
+    .default('pending'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  /** Set once the mail service has taken the answer. Null after a decision means nobody told them. */
+  emailedAt: timestamp('emailed_at', { withTimezone: true }),
+  /** Why the answer could not be sent. A short code, never the service's own text. */
+  emailError: text('email_error'),
+  /** SHA-256 of the token in the emailed link. The token itself is never stored. */
+  tokenHash: text('token_hash').unique(),
+  tokenExpiresAt: timestamp('token_expires_at', { withTimezone: true }),
 });

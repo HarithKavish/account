@@ -2,7 +2,7 @@ import 'server-only';
 
 import { randomBytes } from 'node:crypto';
 
-import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 
 import { getDb, schema } from '@/lib/db/client';
 import { isApproved } from './approved';
@@ -216,6 +216,11 @@ export async function resolveFederatedIdentity(
       { userId: user.id, type: 'identity_linked', metadata: { issuer: identity.issuer } },
     ]);
 
+    // Their invitation has done its work, however they chose to join.
+    if (user.email) {
+      await db.delete(schema.inviteRequests).where(eq(schema.inviteRequests.email, user.email));
+    }
+
     return { ok: true, data: { profile: toProfile(user), created: true } };
   } catch {
     return {
@@ -324,26 +329,44 @@ export async function consumeRecoveryCode(
  *
  * Equivalent work is done when nothing matches, so the timing does not say what
  * the response refuses to.
+ *
+ * An account answers to its user ID and to an address it has proved. A user ID
+ * may itself look like an address, and somebody else's, so both can match. The
+ * password then decides between them, and neither shuts the other out.
  */
 export async function verifyAccountPassword(
-  rawUserId: string,
+  rawName: string,
   password: string,
 ): Promise<AccountProfile | null> {
   const db = getDb();
-  const normalized = rawUserId.trim().toLowerCase();
+  const name = rawName.trim().toLowerCase();
 
-  const rows = normalized
-    ? await db.select().from(schema.users).where(eq(schema.users.userId, normalized)).limit(1)
+  const candidates = name
+    ? await db
+        .select()
+        .from(schema.users)
+        .where(
+          and(
+            isNotNull(schema.users.passwordHash),
+            ne(schema.users.status, 'deleted'),
+            or(
+              eq(schema.users.userId, name),
+              and(eq(schema.users.email, name), isNotNull(schema.users.emailVerifiedAt)),
+            ),
+          ),
+        )
+        .limit(2)
     : [];
 
-  const user = rows[0];
+  for (const user of candidates) {
+    if (user.passwordHash && (await verifyPassword(user.passwordHash, password))) {
+      return toProfile(user);
+    }
+  }
 
   // A fixed hash to compare against when there is nothing real to compare with.
   // Short-circuiting here would make timing an enumeration oracle regardless of
   // what the response body says.
-  const hash = user?.passwordHash ?? (await dummyPasswordHash());
-  const matched = await verifyPassword(hash, password);
-
-  if (!user || !user.passwordHash || user.status === 'deleted' || !matched) return null;
-  return toProfile(user);
+  if (candidates.length === 0) await verifyPassword(await dummyPasswordHash(), password);
+  return null;
 }

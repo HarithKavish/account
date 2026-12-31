@@ -167,7 +167,7 @@ Binding, not reopened. Any change here is an architecture change.
 | V19 | Status `active` and `deletion_requested` **may** authenticate; `deleted` **must not**. |
 | V20 | **Unknown status values are rejected** and treated as a security anomaly. |
 | V21 | **No application, Account or Auth may create a second authentication mechanism or fallback authentication path.** |
-| V22 | Account signup remains **unauthenticated** — the bootstrap path. Since 2027-01-01 it is open only to addresses the owner has approved. |
+| V22 | Account signup remains **unauthenticated** — the bootstrap path. Since 2027-01-01 it is open only through a link emailed to an address the owner has approved, which also proves the address. |
 | V23 | **Only the identity service communicates with an external identity provider.** No application performs a provider flow. |
 | V24 | **A HarithKavish account is the identity.** A provider identity is a *link* to an account, never an account, and never a `sub`. |
 | V25 | **First federated sign-in creates a HarithKavish account**, over the private interface, at Auth's request. A second creation path to V22, with a different trust basis. Since 2027-01-01 only when the provider has proved an address the owner has approved. |
