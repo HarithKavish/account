@@ -21,11 +21,6 @@ export interface DatabaseEnv {
   unpooledUrl: string;
 }
 
-export interface UpstashEnv {
-  url: string;
-  token: string;
-}
-
 /**
  * Google as an upstream identity provider (contract §7.6).
  *
@@ -175,13 +170,6 @@ export function readDatabaseEnv(): DatabaseEnv {
   return { url, unpooledUrl };
 }
 
-export function readUpstashEnv(): UpstashEnv {
-  return {
-    url: required('UPSTASH_REDIS_REST_URL'),
-    token: required('UPSTASH_REDIS_REST_TOKEN'),
-  };
-}
-
 export function readGravatarEnv(): GravatarEnv {
   return {
     clientId: required('GRAVATAR_CLIENT_ID'),
@@ -206,11 +194,4 @@ export function readGoogleEnv(): GoogleEnv {
 /** True when both Google variables are present. Never throws. */
 export function hasGoogleEnv(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
-}
-
-/** True when both Upstash variables are present. Never throws. */
-export function hasUpstashEnv(): boolean {
-  return Boolean(
-    process.env.UPSTASH_REDIS_REST_URL?.trim() && process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
-  );
 }

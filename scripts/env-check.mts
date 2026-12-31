@@ -1,6 +1,6 @@
 /**
  * Reports the resolved environment: which env files were loaded, and which
- * database and Redis instance they point at.
+ * database they point at.
  *
  *   npm run env:check
  *
@@ -8,7 +8,7 @@
  * you think it is. Prints hosts and database names only — never credentials.
  */
 
-import { hasUpstashEnv, inspectTarget, readDatabaseEnv } from '../lib/env';
+import { inspectTarget, readDatabaseEnv } from '../lib/env';
 import { loadEnv } from '../lib/env-cli';
 
 const { files } = loadEnv();
@@ -37,16 +37,6 @@ try {
 } catch (error) {
   failed = true;
   console.log(`  ✗ ${(error as Error).message.split('\n').join('\n    ')}`);
-}
-
-console.log('\nRate limiting (Upstash):');
-if (hasUpstashEnv()) {
-  const host = new URL(process.env.UPSTASH_REDIS_REST_URL!).hostname;
-  console.log(`  ✓ configured — ${host}`);
-} else {
-  // Not fatal for tooling, but account creation refuses to run without it.
-  console.log('  ✗ not configured — account creation will fail closed');
-  failed = true;
 }
 
 console.log(`\nNEXT_PUBLIC_SITE_URL: ${process.env.NEXT_PUBLIC_SITE_URL ?? '(unset — falls back to production domain)'}`);
