@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { resolveFederatedIdentity, issueRecoveryCodes } from '@/lib/account/identity';
-import { linkIdentity, resolvePicture } from '@/lib/account/connections';
+import { linkIdentity, pictureAddress } from '@/lib/account/connections';
 import { completeFlow } from '@/lib/auth/google';
 import { redirectUri, safeNext, takeFlowCookie } from '@/lib/auth/flow';
 import { destinationFor } from '@/lib/auth/handoff';
@@ -90,7 +90,7 @@ export async function GET(request: Request) {
     {
       name: `${profile.firstName} ${profile.lastName}`.trim(),
       email: identity.emailVerified ? identity.email : null,
-      picture: await resolvePicture(profile.id),
+      picture: pictureAddress(profile.id),
       provider: 'google',
     },
     url.hostname,
