@@ -3,6 +3,7 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 
 import { getDb, schema } from '@/lib/db/client';
+import { withdrawApproval } from './approved';
 import { hashPassword, verifyPassword } from './password';
 import { isUserIdAvailable } from './service';
 import {
@@ -242,20 +243,25 @@ export async function changePassword(
  * — which a tombstone row would hold hostage forever. The audit trail survives
  * because `account_events.user_id` is ON DELETE SET NULL, and it carries no copy
  * of the name or user ID, so nothing about the person outlives the deletion.
+ *
+ * The approval goes too, so coming back is a new request the owner answers. Only
+ * for a proved address: a typed one may be somebody else's approval.
  */
 export async function deleteAccount(userId: string): Promise<Result<null>> {
-  const db = getDb();
+  const removed = await getDb().transaction(async (tx) => {
+    // Recorded first: after the DELETE the row is gone, and an event written
+    // afterwards would have nothing to be about.
+    await tx.insert(schema.accountEvents).values({ userId, type: 'account_deleted' });
 
-  // Recorded first: after the DELETE the row is gone, and an event written
-  // afterwards would have nothing to be about.
-  await db.insert(schema.accountEvents).values({ userId, type: 'account_deleted' });
+    const [user] = await tx
+      .delete(schema.users)
+      .where(eq(schema.users.id, userId))
+      .returning({ email: schema.users.email, provedAt: schema.users.emailVerifiedAt });
+    if (user?.email && user.provedAt) await withdrawApproval(tx, user.email);
+    return user;
+  });
 
-  const removed = await db
-    .delete(schema.users)
-    .where(eq(schema.users.id, userId))
-    .returning({ id: schema.users.id });
-
-  if (!removed[0]) {
+  if (!removed) {
     return { ok: false, error: { code: 'account_unavailable', message: 'Account not found.' } };
   }
 

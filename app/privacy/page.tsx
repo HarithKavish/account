@@ -61,7 +61,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>The approved addresses</strong>: the email addresses the owner lets create an
-          account. Yours can be on it before you join, and stays until the owner removes it.
+          account. Yours can be on it before you join, and stays until the owner removes it or you
+          delete your account.
         </li>
         <li>
           <strong>Your request for an invite</strong>, if you send one: your email address, your
@@ -145,8 +146,8 @@ export default function PrivacyPage() {
         </li>
         <li>Advertising or analytics identifiers. There are no third-party trackers on this site.</li>
         <li>
-          The emails sent to your address. The only ones are the answer to your request for an invite
-          and a new link if you ask for one.
+          The emails sent to your address. The only ones are the answer to your request for an invite,
+          a new link if you ask for one, and a note that your account was created.
         </li>
       </ul>
 
@@ -237,7 +238,7 @@ export default function PrivacyPage() {
           made before then.
         </li>
         <li>
-          <strong>Resend</strong> — sends the emails about your invite. It handles your address and
+          <strong>Resend</strong> — sends the emails about your invite and your new account. It handles your address and
           the text of those emails, and keeps its own record of them.
         </li>
         <li>

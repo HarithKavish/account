@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 
 import { resolveFederatedIdentity, issueRecoveryCodes } from '@/lib/account/identity';
+import { confirmAccount } from '@/lib/account/invites';
 import { linkIdentity, pictureAddress } from '@/lib/account/connections';
 import { completeFlow } from '@/lib/auth/google';
 import { redirectUri, safeNext, takeFlowCookie } from '@/lib/auth/flow';
@@ -100,6 +101,8 @@ export async function GET(request: Request) {
   // control it. Codes are issued at creation and shown once, before the person
   // goes anywhere else — waiting for them to ask is how lockout happens.
   if (created) {
+    const { id, email } = profile;
+    if (email) after(() => confirmAccount({ id, email }));
     const codes = await issueRecoveryCodes(profile.id);
     if (codes.ok) {
       await stashRecoveryCodes(codes.data);
