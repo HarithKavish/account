@@ -29,9 +29,9 @@ async function database() {
   return db;
 }
 async function contents(db: PGlite, tables: string[]) {
-  const all: Record<string, unknown[]> = {};
+  const all: unknown[] = [];
   for (const name of tables) {
-    all[name] = (await db.query(`select to_jsonb(t)::text as row from "${name}" t order by 1`)).rows;
+    all.push([name, (await db.query(`select to_jsonb(t)::text as row from "${name}" t order by 1`)).rows]);
   }
   return JSON.stringify(all);
 }

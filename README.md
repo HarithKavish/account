@@ -787,15 +787,19 @@ its `deploy` step again after changing anything in `workers/keeper`.
 ### Restoring
 
 1. List the backups and download one:
+
    ```bash
    wrangler kv key list --remote --namespace-id <id of account-backups>
    wrangler kv key get --remote --namespace-id <id> accounts/<date>.age > accounts.age
    ```
+
 2. Open it, with the private key in `BACKUP_KEY`. This prints the number of rows and
    changes nothing:
+
    ```bash
    npx tsx scripts/restore-backup.mts accounts.age
    ```
+
 3. Create the tables in an **empty** database (`npm run db:migrate`) and put its address
    in `DATABASE_URL_UNPOOLED`.
 4. Run step 2 again with `--restore`. It keeps nothing unless every table reads back

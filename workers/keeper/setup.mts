@@ -12,7 +12,7 @@
  * BACKUP_KEY (deploy). Passwords may only have letters and digits.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { generateX25519Identity, identityToRecipient } from 'age-encryption';
@@ -34,13 +34,30 @@ function need(name: string): string {
   return value;
 }
 
-/** Both tools are .cmd files on Windows, which only start through a shell. */
-function run(tool: string, args: string[]): Buffer {
-  const line = [tool, ...args.map((arg) => (/^[\w./:=@-]+$/.test(arg) ? arg : `"${arg}"`))].join(' ');
-  const done = spawnSync(line, {
-    shell: true,
-    env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, WRANGLER_HIDE_BANNER: 'true', NO_COLOR: '1' },
+/**
+ * No shell, so nothing in an argument can be taken for a command. On Windows `wrangler` is a .cmd
+ * file, which needs one, so its script is started directly.
+ */
+const wranglerScript = (process.env.PATH ?? '')
+  .split(path.delimiter)
+  .map((folder) => path.join(folder, 'node_modules', 'wrangler', 'bin', 'wrangler.js'))
+  .find((file) => existsSync(file));
+
+function run(tool: 'wrangler' | 'supabase', args: string[]): Buffer {
+  const script = tool === 'wrangler' && wranglerScript;
+  const done = spawnSync(script ? process.execPath : tool, script ? [script, ...args] : args, {
+    env: {
+      ...process.env,
+      CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
+      WRANGLER_HIDE_BANNER: 'true',
+      NO_COLOR: '1',
+      // Not for the tools to see.
+      BACKUP_KEY: undefined,
+      BACKUP_DB_PASSWORD: undefined,
+      APP_DB_PASSWORD: undefined,
+    },
   });
+  if (done.error) throw new Error(`${tool} did not start: ${done.error.message}`);
   if (done.status !== 0) throw new Error(`${tool} ${args[0]} ${args[1]} failed:\n${done.stdout}\n${done.stderr}`);
   return done.stdout;
 }
