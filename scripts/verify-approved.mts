@@ -16,7 +16,8 @@ import { eq, inArray, sql } from 'drizzle-orm';
 
 import { approveEmail, isApproved, listApproved, removeApproval } from '../lib/account/approved';
 import { resolveFederatedIdentity, verifyAccountPassword } from '../lib/account/identity';
-import { completeAccount, decide, invitedAddress, listRequests, requestInvite } from '../lib/account/invites';
+import { completeAccount, confirmAccount, decide, invitedAddress, listRequests, requestInvite } from '../lib/account/invites';
+import { deleteAccount } from '../lib/account/manage';
 import { countAttempt } from '../lib/account/rate-limit';
 import { safeNext, startedAt } from '../lib/auth/flow';
 import { hashPassword } from '../lib/account/password';
@@ -73,7 +74,7 @@ check('and so does arriving through another provider', linked.ok && !linked.data
 check('neither made a second account', (await accounts()) === start + 1);
 
 // Asking for an invite
-interface Sent { to: string[]; text: string; html: string }
+interface Sent { to: string[]; subject: string; text: string; html: string; headers: Record<string, string> }
 const outbox: Sent[] = [];
 let mailStatus = 200;
 process.env.RESEND_API_KEY = 'test';
@@ -135,6 +136,11 @@ check('a wrong password does not', (await verifyAccountPassword(wanted, `${passw
 await ask(wanted);
 check('somebody with an account is sent no link', mailTo(wanted).length === 1);
 
+const newcomer = made.find((m) => m.ok);
+if (newcomer?.ok) await confirmAccount(newcomer.data);
+const welcome = mailTo(wanted)[1];
+check('a new account is confirmed by email', welcome?.text === 'Account created successfully.\n\nWelcome to Nexus!\n\nThanks,\nHarith');
+
 // Somebody else's user ID can look like an address. The password decides.
 await db.insert(schema.users).values({
   firstName: 'Other',
@@ -163,15 +169,36 @@ const known = address();
 await approveEmail(known);
 await ask(known);
 check('an address approved beforehand gets its link without a decision', mailTo(known).length === 1 && !(await waiting(known)));
-await db.update(inviteRequests).set({ decidedAt: sql`now() - interval '25 hours'` }).where(eq(inviteRequests.email, known));
+await db.update(inviteRequests).set({ decidedAt: sql`now() - interval '61 minutes'` }).where(eq(inviteRequests.email, known));
 await ask(known);
 const [older, newer] = mailTo(known).map(tokenIn);
+const refs = mailTo(known).map((mail) => mail.headers['X-Entity-Ref-ID']);
+check('Gmail is told the two are separate', Boolean(refs[0]) && refs[0] !== refs[1]);
 check('a lost link is replaced', (await invitedAddress(older)) === null && (await invitedAddress(newer)) === known);
 await removeApproval(known);
 await db.insert(inviteRequests).values({ email: known, message: '', returnTo: '/', status: 'accepted', decidedAt: sql`now()`, tokenHash: createHash('sha256').update('late').digest('hex'), tokenExpiresAt: sql`now() + interval '1 day'` });
 check('a link that was still being sent when the approval was taken back is no use', !(await complete('late')).ok);
 await db.delete(inviteRequests).where(eq(inviteRequests.email, known));
 check('taking back the approval ends the invitation', (await invitedAddress(newer)) === null);
+
+// Leaving, and coming back
+const returning = address();
+await ask(returning);
+await decide((await waiting(returning))!.id, 'accept');
+const first = await complete(tokenIn(mailTo(returning)[0]));
+check('leaving works', first.ok && (await deleteAccount(first.data.id)).ok);
+check('and ends the approval', !(await isApproved(returning)));
+await ask(returning);
+check('coming back is a new request', (await waiting(returning))?.decision === null && mailTo(returning).length === 1);
+await decide((await waiting(returning))!.id, 'accept');
+check('which gets a link that works', (await complete(tokenIn(mailTo(returning)[1]))).ok);
+
+const squatted = address();
+await approveEmail(squatted);
+const [squatter] = await db.insert(schema.users).values({ firstName: 'S', lastName: 'Q', email: squatted }).returning();
+await deleteAccount(squatter.id);
+check('deleting an account with an unproved address leaves the approval alone', await isApproved(squatted));
+check('deleting an account that is gone says so', !(await deleteAccount(squatter.id).catch(() => ({ ok: false }))).ok);
 
 const late = address();
 await approveEmail(late);
