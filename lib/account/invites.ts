@@ -5,7 +5,7 @@ import { and, asc, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
 import { AUTH_HOST } from '@/lib/auth/hosts';
 import { getDb, schema } from '@/lib/db/client';
-import { acceptedEmail, createdEmail, rejectedEmail } from '@/lib/email/invites';
+import { acceptedEmail, createdEmail, deletedEmail, rejectedEmail } from '@/lib/email/invites';
 import { sendEmail } from '@/lib/email/send';
 import { isApproved } from './approved';
 import { databaseErrorCode, UNIQUE_VIOLATION } from './database-error';
@@ -338,6 +338,11 @@ export async function invitedAddress(token: string): Promise<string | null> {
 /** Tells somebody their account exists. Nothing waits on it, so a failure is only logged. */
 export async function confirmAccount(account: { id: string; email: string }): Promise<void> {
   await sendEmail({ ...createdEmail(account.email), key: `account-${account.id}-created` });
+}
+
+/** The same for an account that is gone. */
+export async function confirmDeletion(account: { id: string; email: string }): Promise<void> {
+  await sendEmail({ ...deletedEmail(account.email), key: `account-${account.id}-deleted` });
 }
 
 export interface NewAccount {
