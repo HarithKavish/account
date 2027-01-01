@@ -1,7 +1,9 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 
+import { confirmDeletion } from '@/lib/account/invites';
 import { deleteAccount } from '@/lib/account/manage';
 import { clearDisplayUser } from '@/lib/auth/ecosystem-cookie';
 import { requireAccount } from '@/lib/auth/require';
@@ -35,6 +37,9 @@ export async function confirmDelete(
 
   const result = await deleteAccount(account.id);
   if (!result.ok) return { error: result.error.message };
+
+  const { email } = result.data;
+  if (email) after(() => confirmDeletion({ id: account.id, email }));
 
   // The sessions went with the account by cascade, but this browser is still
   // holding the cookie and the ecosystem is still showing the name.

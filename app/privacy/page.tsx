@@ -147,7 +147,8 @@ export default function PrivacyPage() {
         <li>Advertising or analytics identifiers. There are no third-party trackers on this site.</li>
         <li>
           The emails sent to your address. The only ones are the answer to your request for an invite,
-          a new link if you ask for one, and a note that your account was created.
+          a new link if you ask for one, and notes that your account was created or
+          deleted.
         </li>
       </ul>
 

@@ -123,3 +123,9 @@ export const createdEmail = (to: string) =>
     heading: 'Account created successfully.',
     paragraphs: ['Welcome to Nexus!'],
   });
+
+export const deletedEmail = (to: string) =>
+  email(to, 'Your Nexus account is deleted', {
+    heading: 'Account deleted successfully.',
+    paragraphs: ['We would always love to have you back!'],
+  });

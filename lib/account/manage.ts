@@ -245,9 +245,10 @@ export async function changePassword(
  * of the name or user ID, so nothing about the person outlives the deletion.
  *
  * The approval goes too, so coming back is a new request the owner answers. Only
- * for a proved address: a typed one may be somebody else's approval.
+ * for a proved address: a typed one may be somebody else's approval. That address
+ * is returned, so the person can be told.
  */
-export async function deleteAccount(userId: string): Promise<Result<null>> {
+export async function deleteAccount(userId: string): Promise<Result<{ email: string | null }>> {
   const removed = await getDb().transaction(async (tx) => {
     // Recorded first: after the DELETE the row is gone, and an event written
     // afterwards would have nothing to be about.
@@ -257,13 +258,15 @@ export async function deleteAccount(userId: string): Promise<Result<null>> {
       .delete(schema.users)
       .where(eq(schema.users.id, userId))
       .returning({ email: schema.users.email, provedAt: schema.users.emailVerifiedAt });
-    if (user?.email && user.provedAt) await withdrawApproval(tx, user.email);
-    return user;
+    if (!user) return null;
+    const email = user.provedAt ? user.email : null;
+    if (email) await withdrawApproval(tx, email);
+    return { email };
   });
 
   if (!removed) {
     return { ok: false, error: { code: 'account_unavailable', message: 'Account not found.' } };
   }
 
-  return { ok: true, data: null };
+  return { ok: true, data: removed };
 }
