@@ -29,15 +29,19 @@ export async function approveEmail(address: string): Promise<void> {
     .onConflictDoNothing();
 }
 
+type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
 /** Takes back the approval, and with it any invitation link that has not been used. */
-export async function removeApproval(address: string): Promise<void> {
+export async function withdrawApproval(tx: Transaction, address: string): Promise<void> {
   const { approvedEmails, inviteRequests } = schema;
-  await getDb().transaction(async (tx) => {
-    await tx.delete(approvedEmails).where(eq(approvedEmails.email, address));
-    await tx
-      .delete(inviteRequests)
-      .where(and(eq(inviteRequests.email, address), eq(inviteRequests.status, 'accepted')));
-  });
+  await tx.delete(approvedEmails).where(eq(approvedEmails.email, address));
+  await tx
+    .delete(inviteRequests)
+    .where(and(eq(inviteRequests.email, address), eq(inviteRequests.status, 'accepted')));
+}
+
+export async function removeApproval(address: string): Promise<void> {
+  await getDb().transaction((tx) => withdrawApproval(tx, address));
 }
 
 export interface ApprovedPerson {
