@@ -16,7 +16,7 @@ import { eq, inArray, sql } from 'drizzle-orm';
 
 import { approveEmail, isApproved, listApproved, removeApproval } from '../lib/account/approved';
 import { resolveFederatedIdentity, verifyAccountPassword } from '../lib/account/identity';
-import { completeAccount, confirmAccount, decide, invitedAddress, listRequests, requestInvite } from '../lib/account/invites';
+import { completeAccount, confirmAccount, confirmDeletion, decide, invitedAddress, listRequests, requestInvite } from '../lib/account/invites';
 import { deleteAccount } from '../lib/account/manage';
 import { countAttempt } from '../lib/account/rate-limit';
 import { safeNext, startedAt } from '../lib/auth/flow';
@@ -186,17 +186,22 @@ const returning = address();
 await ask(returning);
 await decide((await waiting(returning))!.id, 'accept');
 const first = await complete(tokenIn(mailTo(returning)[0]));
-check('leaving works', first.ok && (await deleteAccount(first.data.id)).ok);
+const left = first.ok ? await deleteAccount(first.data.id) : null;
+check('leaving works, and says who to tell', left?.ok === true && left.data.email === returning);
+if (first.ok) await confirmDeletion(first.data);
+const goodbye = mailTo(returning)[1];
+check('a deleted account is confirmed by email', goodbye?.text === 'Account deleted successfully.\n\nWe would always love to have you back!\n\nThanks,\nHarith');
 check('and ends the approval', !(await isApproved(returning)));
 await ask(returning);
-check('coming back is a new request', (await waiting(returning))?.decision === null && mailTo(returning).length === 1);
+check('coming back is a new request', (await waiting(returning))?.decision === null && mailTo(returning).length === 2);
 await decide((await waiting(returning))!.id, 'accept');
-check('which gets a link that works', (await complete(tokenIn(mailTo(returning)[1]))).ok);
+check('which gets a link that works', (await complete(tokenIn(mailTo(returning)[2]))).ok);
 
 const squatted = address();
 await approveEmail(squatted);
 const [squatter] = await db.insert(schema.users).values({ firstName: 'S', lastName: 'Q', email: squatted }).returning();
-await deleteAccount(squatter.id);
+const unproved = await deleteAccount(squatter.id);
+check('an unproved address is told nothing', unproved.ok && unproved.data.email === null);
 check('deleting an account with an unproved address leaves the approval alone', await isApproved(squatted));
 check('deleting an account that is gone says so', !(await deleteAccount(squatter.id).catch(() => ({ ok: false }))).ok);
 

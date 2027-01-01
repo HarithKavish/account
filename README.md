@@ -521,6 +521,9 @@ and its actions check the caller themselves. Removing an address stops it from
 creating an account, ends an unused link, and leaves an existing account alone.
 Deleting an account removes its approval too, so coming back is a new request.
 
+A new account is confirmed by email, and so is a deleted one if its address was
+proved.
+
 ### Requests
 
 1. `/request_invite`, linked from the login page, stores the address, a message
