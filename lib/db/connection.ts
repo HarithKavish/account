@@ -15,7 +15,7 @@ import type { PoolConfig } from 'pg';
  * advice, `rejectUnauthorized: false`, would accept anyone's certificate.
  * Public, not a secret: https://supabase.com/docs/guides/platform/ssl-enforcement
  */
-const SUPABASE_CA = `-----BEGIN CERTIFICATE-----
+export const SUPABASE_CA = `-----BEGIN CERTIFICATE-----
 MIIDxDCCAqygAwIBAgIUbLxMod62P2ktCiAkxnKJwtE9VPYwDQYJKoZIhvcNAQEL
 BQAwazELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5l
 dyBDYXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJh
