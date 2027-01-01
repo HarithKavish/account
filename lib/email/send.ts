@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { createHash } from 'node:crypto';
+
 import { readResendKey } from '@/lib/env';
 
 /**
@@ -44,6 +46,10 @@ export async function sendEmail(email: Email): Promise<SendProblem | null> {
         subject: email.subject,
         text: email.text,
         html: email.html,
+        // Gmail files emails with one sender and subject as a single conversation,
+        // which hides a new link under an old one, unless this differs. Made from the
+        // key, because Resend refuses a repeated key whose content has changed.
+        headers: { 'X-Entity-Ref-ID': createHash('sha256').update(email.key).digest('hex') },
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

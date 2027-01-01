@@ -491,8 +491,8 @@ Known limitations, stated deliberately:
 - **No Content-Security-Policy yet.** It needs a nonce for the inline theme
   script.
 - **Anybody can request an invite for somebody else's address.** The answer goes
-  to that address, so all it can cause is one email per answer, or one link a
-  day for an address already approved.
+  to that address, so all it can cause is one email per answer, or one link an
+  hour for an address already approved.
 - **Older accounts may hold an address nobody proved.** `/approved` marks them.
   Such an address does not sign in and does not block its real owner.
 - **HTTPS in production is not yet provided by this application's own
@@ -519,6 +519,7 @@ never when somebody signs in.
 The owner keeps the list at `/approved`; for everyone else that page is a 404,
 and its actions check the caller themselves. Removing an address stops it from
 creating an account, ends an unused link, and leaves an existing account alone.
+Deleting an account removes its approval too, so coming back is a new request.
 
 ### Requests
 

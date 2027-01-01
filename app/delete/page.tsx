@@ -35,7 +35,8 @@ export default async function DeleteAccountPage() {
             recognising you.
           </p>
           <p className="group__lead">
-            Your user ID becomes available for anyone to take afterwards.
+            Your user ID becomes available for anyone to take afterwards. To come back, you would need
+            a new invite.
           </p>
           <DeleteForm confirmWith={confirmWith} />
         </section>

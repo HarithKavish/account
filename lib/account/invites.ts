@@ -5,7 +5,7 @@ import { and, asc, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
 import { AUTH_HOST } from '@/lib/auth/hosts';
 import { getDb, schema } from '@/lib/db/client';
-import { acceptedEmail, rejectedEmail } from '@/lib/email/invites';
+import { acceptedEmail, createdEmail, rejectedEmail } from '@/lib/email/invites';
 import { sendEmail } from '@/lib/email/send';
 import { isApproved } from './approved';
 import { databaseErrorCode, UNIQUE_VIOLATION } from './database-error';
@@ -31,7 +31,7 @@ const { inviteRequests, users, userIdentities } = schema;
 
 const LINK_DAYS = 7;
 /** How often one address can be sent a fresh link by asking again: anybody can type it. */
-const RESEND_MINUTES = 24 * 60;
+const RESEND_MINUTES = 60;
 /** An answer still unsent after this long was interrupted, and may be tried again. */
 const SENDING_MINUTES = 1;
 /** Enough for real interest, few enough that a flood cannot bury the owner. */
@@ -335,8 +335,14 @@ export async function invitedAddress(token: string): Promise<string | null> {
   return row?.email ?? null;
 }
 
+/** Tells somebody their account exists. Nothing waits on it, so a failure is only logged. */
+export async function confirmAccount(account: { id: string; email: string }): Promise<void> {
+  await sendEmail({ ...createdEmail(account.email), key: `account-${account.id}-created` });
+}
+
 export interface NewAccount {
   id: string;
+  email: string;
   name: string;
   returnTo: string;
 }
@@ -382,7 +388,7 @@ export async function completeAccount(input: {
         type: 'account_created',
         metadata: { via: 'invite' },
       });
-      return { ok: true, data: { id: user.id, name, returnTo: invite.returnTo } };
+      return { ok: true, data: { id: user.id, email: invite.email, name, returnTo: invite.returnTo } };
     });
   } catch (error) {
     // They joined another way, with Google, between the check and the insert.

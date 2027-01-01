@@ -1,6 +1,8 @@
 'use server';
 
-import { completeAccount } from '@/lib/account/invites';
+import { after } from 'next/server';
+
+import { completeAccount, confirmAccount } from '@/lib/account/invites';
 import type { AccountError } from '@/lib/account/types';
 import { enter } from '@/lib/auth/enter';
 
@@ -23,5 +25,7 @@ export async function createNexusAccount(
   });
   if (!result.ok) return { error: result.error };
 
-  return enter(result.data, result.data.returnTo);
+  const account = result.data;
+  after(() => confirmAccount(account));
+  return enter(account, account.returnTo);
 }
