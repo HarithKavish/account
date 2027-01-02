@@ -44,3 +44,7 @@ next-env.d.ts
 # local debug output
 debug.log
 
+
+# wrangler (workers/)
+.wrangler/
+wrangler.live.toml

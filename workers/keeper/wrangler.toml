@@ -1,0 +1,39 @@
+# Keeps the accounts database awake and backed up. See "Backups" in the README.
+# It has no address: only its own clock runs it.
+name = "account-keeper"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+compatibility_flags = ["nodejs_compat"]
+account_id = "e336e9fbd3e20dbb26269765f036e9b8" # harithkavish
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["17 */4 * * *"]
+
+[observability]
+enabled = true
+
+# `setup.mts deploy` puts in both ids, and sets the two values at the end of this file.
+[[hyperdrive]]
+binding = "DB"
+id = "HYPERDRIVE_ID"
+
+[[kv_namespaces]]
+binding = "BACKUPS"
+id = "KV_ID"
+
+[[durable_objects.bindings]]
+name = "KEEPER"
+class_name = "Keeper"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Keeper"]
+
+[[send_email]]
+name = "EMAIL"
+
+# Set as secrets:
+#   BACKUP_RECIPIENT  the public key backups are locked with
+#   ALERT_TO          who hears when something fails

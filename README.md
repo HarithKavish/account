@@ -25,6 +25,7 @@ The account lifecycle system for the HarithKavish ecosystem.
 - [Development](#development)
 - [Environment variables](#environment-variables)
 - [Deployment](#deployment)
+- [Backups](#backups)
 - [Project status](#project-status)
 - [Roadmap](#roadmap)
 
@@ -104,10 +105,9 @@ a static site.
 
 ### Database separation
 
-The database is a **dedicated `account` database inside the existing Neon
-project**, not the project's default `neondb`. This keeps Account Platform data
-separate from data the Auth Platform will hold later, in line with the
-platform separation above.
+Production is a Supabase project that holds accounts and nothing else. This keeps
+Account Platform data separate from data the Auth Platform will hold later, in line
+with the platform separation above.
 
 ### The database can move
 
@@ -121,28 +121,18 @@ through the `pg` driver, so moving is two connection strings and a copy:
    that already has data, and undoes everything unless each table reads back the
    same. The old database is only read.
 
-The next home is a Supabase project that holds accounts and nothing else, reached
-directly rather than through Vercel's integration. The app has its own role there;
-Supabase's public API roles can reach none of the tables. Production
-switched to it on 31 December 2026; the Neon branches below hold the accounts made
-before that until they are copied over.
+Production moved from Neon to Supabase this way on 31 December 2026, and the accounts
+made before that were merged in on 1 January 2027. The app reaches Supabase directly
+rather than through Vercel's integration, with its own role; Supabase's public API
+roles can reach none of the tables. The old database, the `production` branch of the
+Neon project `harithkavish`, is kept unused until at least February 2027.
 
-### Neon branches — development vs production
-
-```
-Neon project "harithkavish"
-│
-├── production   (default branch)   → endpoint ep-long-recipe-…
-│     └── database "account"        → used by the deployed application ONLY
-│
-└── dev          (branched from production)  → endpoint ep-round-frog-…
-      └── database "account"        → used by local development ONLY
-```
+### Development vs production
 
 | | Local development | Production |
 | --- | --- | --- |
-| Neon branch | `dev` | `production` |
-| Database | `account` | `account` |
+| Host | Neon, branch `dev` | Supabase, project `harithkavish-account` |
+| Database | `account` | `postgres` |
 | Credentials live in | `.env.local` (gitignored) | Vercel environment variables |
 
 Production credentials are deliberately **not** present in `.env.local`. Local
@@ -647,10 +637,13 @@ database at build time. CI enforces this.
 the account. It creates accounts, so it refuses any database that is not local.
 It sends no email.
 
+`npm run verify:backup` makes a backup of made-up accounts, restores it into a second
+database and compares every table. It runs in memory and needs nothing.
+
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests:
-typecheck, lint, then build without credentials.
+typecheck, lint, the backup test, then build without credentials.
 
 There is no automated deployment workflow.
 
@@ -730,7 +723,7 @@ Any new script that touches the database should import from `lib/env-cli.ts`.
 
 The application is **deployed to Vercel production** (project
 `harithkavish-account`) and verified: account creation through the deployed site
-writes to the Neon `production` branch with a real Argon2id hash.
+writes to the production database with a real Argon2id hash.
 
 `account.harithkavish.com` is **attached to the Vercel project and ownership is
 verified**, but DNS still points at Cloudflare → GitHub Pages, so the domain
@@ -770,12 +763,60 @@ production is.
 
 ---
 
+## Backups
+
+The free Supabase plan makes no backups, and pauses a project that gets too few
+requests. The Cloudflare Worker in `workers/keeper` handles both:
+
+- Every four hours it reads the database, which keeps the project awake.
+- The first run of a day also saves a backup in Workers KV, deleted after 30 days.
+- A failure is emailed to the owner, and the next run tries again. Nothing warns if
+  Cloudflare stops running it at all, so look at the list of backups now and then.
+
+It signs in as `account_backup`, which can only read, and cannot read sessions or
+tokens. Those and invite requests are left out of the backup; the list is `LEFT_OUT` in
+`workers/keeper/src/snapshot.ts`. Every other table is included, also ones added later.
+
+A backup is an [age](https://age-encryption.org) file around gzip. Cloudflare has only
+the public key. **Without the private key the backups are useless, so keep it in two
+places.**
+
+`workers/keeper/setup.mts` puts the Worker up; its first lines list the steps. Run
+its `deploy` step again after changing anything in `workers/keeper`.
+
+### Restoring
+
+1. List the backups and download one:
+
+   ```bash
+   wrangler kv key list --remote --namespace-id <id of account-backups>
+   wrangler kv key get --remote --namespace-id <id> accounts/<date>.age > accounts.age
+   ```
+
+2. Open it, with the private key in `BACKUP_KEY`. This prints the number of rows and
+   changes nothing:
+
+   ```bash
+   npx tsx scripts/restore-backup.mts accounts.age
+   ```
+
+3. Create the tables in an **empty** database (`npm run db:migrate`) and put its address
+   in `DATABASE_URL_UNPOOLED`.
+4. Run step 2 again with `--restore`. It keeps nothing unless every table reads back
+   the same.
+5. Point the app at the new database. Everybody has to sign in again.
+6. Delete accounts again that were deleted after the backup was made. Their owners were
+   promised that.
+
+---
+
 ## Project status
 
 ### Implemented
 
 - Account website and product shell
-- Real PostgreSQL database on Neon (dedicated `account` database)
+- Real PostgreSQL database, dedicated to accounts
+- Daily encrypted backup, with a tested restore
 - Schema and one applied migration (`users`, `account_events`, enums, indexes)
 - **Real account creation**, persisted to the production database
 - Argon2id password hashing

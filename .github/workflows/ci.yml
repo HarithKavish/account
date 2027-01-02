@@ -28,6 +28,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: A backup can be restored
+        run: npm run verify:backup
+
       # The build must not need real credentials: nothing may connect to the
       # database at build time. A failure here means something is
       # reaching for a live service during prerender.

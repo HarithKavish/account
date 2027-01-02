@@ -20,7 +20,8 @@
     "verify:account-type": "tsx scripts/verify-account-type.mts",
     "verify:approved": "node --conditions=react-server --import tsx scripts/verify-approved.mts",
     "db:schema": "tsx scripts/schema-report.mts",
-    "db:migrate:deploy": "tsx scripts/migrate-on-deploy.mts"
+    "db:migrate:deploy": "tsx scripts/migrate-on-deploy.mts",
+    "verify:backup": "tsx scripts/verify-backup.mts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.0.2",
@@ -35,10 +36,12 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^20",
     "@types/pg": "^8.21.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "age-encryption": "^0.4.0",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",

@@ -19,7 +19,7 @@ export const metadata: Metadata = {
  */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="31 December 2026">
+    <LegalPage title="Privacy" updated="1 January 2027">
       <p>
         A HarithKavish Account is the identity used across harithkavish.com and its services. This
         page describes what that account stores. It covers the account itself — not what any
@@ -239,6 +239,10 @@ export default function PrivacyPage() {
           made before then.
         </li>
         <li>
+          <strong>Cloudflare</strong> — keeps a daily backup of the accounts for 30 days. It is
+          encrypted before it is stored, and Cloudflare does not have the key.
+        </li>
+        <li>
           <strong>Resend</strong> — sends the emails about your invite and your new account. It handles your address and
           the text of those emails, and keeps its own record of them.
         </li>
@@ -257,6 +261,10 @@ export default function PrivacyPage() {
         Deletion is immediate and permanent. The account row is deleted outright rather than marked
         deleted, and your sessions, provider connections and recovery codes go with it. Your user ID
         is released and someone else may take it.
+      </p>
+      <p>
+        Encrypted backups made before you deleted your account still contain it until they expire,
+        at most 30 days later. Sessions are never in a backup.
       </p>
       <p>
         The account history is kept, with its link to you removed — so the record that something

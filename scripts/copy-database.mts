@@ -8,12 +8,12 @@
  * source; otherwise nothing is kept. Prints table names and counts, never rows.
  */
 import { createHash } from 'node:crypto';
-import { getTableName, is } from 'drizzle-orm';
-import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
+import { getTableName } from 'drizzle-orm';
 import { Client } from 'pg';
 import { connectionConfig } from '../lib/db/connection';
 import { describeTarget } from '../lib/env';
 import * as schema from '../lib/db/schema';
+import { tablesInOrder } from './table-order';
 
 const from = process.env.SOURCE_DATABASE_URL;
 const to = process.env.DATABASE_URL_UNPOOLED;
@@ -27,25 +27,6 @@ if (!from || !to) throw new Error('Set SOURCE_DATABASE_URL and DATABASE_URL_UNPO
 const NOT_COPIED: string[] = [schema.signupLimits, schema.approvedEmails, schema.inviteRequests].map((table) =>
   getTableName(table),
 );
-
-/** Our tables, each after the ones it refers to. */
-function tablesInOrder(): string[] {
-  const waiting = new Map<string, Set<string>>();
-  for (const table of Object.values(schema)) {
-    if (!is(table, PgTable)) continue;
-    const name = getTableName(table);
-    if (NOT_COPIED.includes(name)) continue;
-    const needs = getTableConfig(table).foreignKeys.map((key) => getTableName(key.reference().foreignTable));
-    waiting.set(name, new Set(needs.filter((other) => other !== name)));
-  }
-  const order: string[] = [];
-  while (waiting.size) {
-    const ready = [...waiting].filter(([, needs]) => [...needs].every((n) => order.includes(n))).map(([n]) => n);
-    if (!ready.length) throw new Error('The tables refer to each other in a circle.');
-    for (const name of ready) { order.push(name); waiting.delete(name); }
-  }
-  return order;
-}
 
 async function read(client: Client, table: string) {
   // As text, so no JavaScript type can round a value. Both sides write dates in UTC.
@@ -67,7 +48,7 @@ try {
   for (const client of [source, target]) await client.query("set local timezone = 'UTC'");
   if (process.env.COPY_TEST) await source.query(`set local search_path = ${process.env.COPY_TEST}`);
 
-  const tables = tablesInOrder();
+  const tables = tablesInOrder(NOT_COPIED);
   const known = await source.query<{ name: string }>(
     "select table_name as name from information_schema.tables where table_schema = current_schema() and table_type = 'BASE TABLE'",
   );
